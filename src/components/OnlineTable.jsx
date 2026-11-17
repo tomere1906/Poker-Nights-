@@ -16,6 +16,7 @@ import { saveMyBitDetails } from '../lib/auth.js';
 import PhonePrompt from './PhonePrompt.jsx';
 import { CardsIcon } from './Icons.jsx';
 import { friendlyError } from '../lib/errors.js';
+import { GuideHelpButton } from './GuideHub.jsx';
 
 const HEADER_BUTTON = 'rounded-xl bg-slate-800 px-3 py-2 text-sm font-bold text-slate-200 active:scale-95';
 const BIG_BUTTON = 'w-full rounded-2xl py-4 text-lg font-extrabold transition active:scale-[0.98]';
@@ -208,6 +209,10 @@ export default function OnlineTable({ tableId, userId, onHome, showToast, onCele
           <button type="button" onClick={() => setPanel('log')} className={HEADER_BUTTON}>
             📜 יומן
           </button>
+          <GuideHelpButton
+            topic={view.ended ? 'pay' : step === 'settle' ? 'settle' : step === 'end' ? 'end' : 'seats'}
+            className={HEADER_BUTTON}
+          />
           <button type="button" onClick={() => setPanel('manage')} className={HEADER_BUTTON} aria-label="ניהול שולחן">
             ⚙️
           </button>

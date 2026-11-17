@@ -5,6 +5,7 @@ import { isSupabaseConfigured } from '../lib/supabase.js';
 import { listOpenTables } from '../lib/onlineTable.js';
 import { CardsIcon, ChipIcon } from './Icons.jsx';
 import AccountBar from './AccountBar.jsx';
+import { GuideHubButton } from './GuideHub.jsx';
 import { friendlyError } from '../lib/errors.js';
 
 const PRIMARY =
@@ -150,6 +151,7 @@ export default function HomeScreen({
         <OnlineSection auth={auth} onContinueOnline={onContinueOnline} onNewOnline={onNewOnline} onOpenStats={onOpenStats} />
       )}
       <LocalSection state={state} onContinueLocal={onContinueLocal} onNewLocal={onNewLocal} />
+      <GuideHubButton />
 
       <footer className="flex justify-center gap-3 pt-2 text-xs text-slate-500">
         <a href={`${import.meta.env.BASE_URL}privacy.html`} className="underline-offset-4 hover:underline">

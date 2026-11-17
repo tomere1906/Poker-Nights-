@@ -3,7 +3,9 @@ import BottomSheet from './BottomSheet.jsx';
 
 // A step-by-step guide (see src/lib/guide.js): a screenshot with the place to
 // tap marked, a short title and text, "הבא" / "הקודם" and dots for progress.
-export default function Guide({ guide, onClose }) {
+// onHub: "כל המדריכים" (back to the list); next: { title, onGo }, offered on
+// the last step (the next guide in the list).
+export default function Guide({ guide, onClose, onHub = null, next = null }) {
   const [index, setIndex] = useState(0);
   const step = guide.steps[index];
   const last = index === guide.steps.length - 1;
@@ -33,7 +35,7 @@ export default function Guide({ guide, onClose }) {
         </div>
         <div className="flex justify-center gap-2" aria-hidden>
           {guide.steps.map((s, i) => (
-            <span key={s.image} className={`h-2 rounded-full transition-all ${i === index ? 'w-6 bg-amber-300' : 'w-2 bg-white/20'}`} />
+            <span key={i} className={`h-2 rounded-full transition-all ${i === index ? 'w-6 bg-amber-300' : 'w-2 bg-white/20'}`} />
           ))}
         </div>
         <div className="flex gap-2">
@@ -54,6 +56,20 @@ export default function Guide({ guide, onClose }) {
             {last ? 'הבנתי ✓' : 'הבא ←'}
           </button>
         </div>
+        {last && next && (
+          <button
+            type="button"
+            onClick={next.onGo}
+            className="w-full rounded-2xl bg-sky-400/15 py-3 font-bold text-sky-100 active:scale-[0.98]"
+          >
+            המדריך הבא: {next.title} ←
+          </button>
+        )}
+        {onHub && (
+          <button type="button" onClick={onHub} className="w-full py-2 text-sm font-bold text-slate-400 underline underline-offset-4">
+            → כל המדריכים
+          </button>
+        )}
       </div>
     </BottomSheet>
   );
