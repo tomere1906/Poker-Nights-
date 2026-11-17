@@ -24,8 +24,13 @@ export default function Guide({ guide, onClose, onHub = null, next = null }) {
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  const boxHeight = Math.round(Math.min(window.innerHeight * 0.52, boxWidth * 1.3)) || 360;
   const imageHeight = boxWidth * ratio;
+  // step.fit: the window is exactly the marked part of a tall page (plus a
+  // small margin), so no section is shown cut in half above or below it.
+  const fitted = step.fit ? Math.max(160, ((h + 1.2) / 100) * imageHeight) : 0;
+  const boxHeight = Math.round(
+    step.fit && fitted <= window.innerHeight * 0.62 ? fitted : Math.min(window.innerHeight * 0.52, boxWidth * 1.3)
+  ) || 360;
   const top = Math.min(0, Math.max(boxHeight - imageHeight, boxHeight / 2 - (y / 100) * imageHeight));
 
   return (
