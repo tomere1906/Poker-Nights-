@@ -33,6 +33,7 @@ describe('the guides list ("📖 איך משתמשים")', () => {
     expect(guideById('modes')?.id).toBe('modes');
     expect(guideById('seats')?.id).toBe('seats');
     expect(guideById('settle')?.id).toBe('settle');
+    for (const id of ['open', 'buyins', 'bit']) expect(guideById(id)?.id).toBe(id);
     expect(guideById('no-such-guide')).toBeNull();
     expect(guideById(null)).toBeNull();
   });

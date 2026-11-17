@@ -1,7 +1,9 @@
 // "מדריך": step-by-step guides with screenshots (public/guide/). The pictures
-// never show real names, amounts, phone numbers or Bit links: those are blurred,
-// and the QR code is a demo one.
-// spot: the place to tap, in % of the picture (x, y = its center; w, h = its size).
+// never show real names, amounts, phone numbers or Bit links: the app's ones
+// are captured with demo data, the Bit ones are blurred and the QR code is a
+// demo one.
+// spot: the place to tap, in % of the picture (x, y = its center; w, h = its
+// size). A picture may be a whole tall page: the guide zooms to the spot.
 
 export const BIT_QR_GUIDE = {
   title: 'איך מוצאים את קישור הביט האישי',
@@ -56,21 +58,64 @@ export const GUIDES = [
     ],
   },
   {
-    id: 'seats',
-    title: 'הושבה וכניסות',
-    summary: 'מוסיפים שחקנים, קונים כניסה חוזרת, מתקנים טעות',
+    id: 'open',
+    title: 'פתיחת שולחן והגדרות',
+    summary: 'שם, סכומי כניסה, עיגול, שווי צ׳יפ ומי מוסיף כניסות',
     steps: [
       {
-        image: 'guide/seats-1.jpg',
-        title: 'מוסיפים שחקן',
-        text: 'לוחצים ״+ שחקן״. לפני שהמשחק התחיל אפשר גם ללחוץ ישר על כיסא פנוי.',
-        spot: { x: 15.5, y: 94.5, w: 27, h: 9 },
+        image: 'guide/open-1.jpg',
+        title: 'שם לשולחן',
+        text: 'לא חובה, למשל ״שישי אצל אסף״. מופיע בשולחן, בהזמנה וביומן.',
+        spot: { x: 50, y: 9.6, w: 96, h: 9.5 },
       },
       {
-        image: 'guide/seats-2.jpg',
-        title: 'בוחרים איפה הוא יושב',
-        text: 'לוחצים על אחד הפלוסים מסביב לשולחן.',
-        spot: { x: 72, y: 23.7, w: 16, h: 8 },
+        image: 'guide/open-1.jpg',
+        title: 'כניסה ראשונה',
+        text: 'הסכום שכל שחקן חדש נכנס איתו. אפשר לשנות אותו לשחקן מסוים כשמושיבים אותו.',
+        spot: { x: 50, y: 20.2, w: 96, h: 10.8 },
+      },
+      {
+        image: 'guide/open-1.jpg',
+        title: 'כפתורי קנייה חוזרת',
+        text: '2 עד 4 סכומים שיופיעו ככפתורים בקנייה חוזרת. ״סכום אחר״ תמיד זמין בנוסף.',
+        spot: { x: 50, y: 39.6, w: 96, h: 27.2 },
+      },
+      {
+        image: 'guide/open-1.jpg',
+        title: 'עיגול סכומים',
+        text: 'התוצאות וההעברות יעוגלו לסכום הזה (למשל 10 ₪), כדי שיהיה נוח להעביר. אפשר לשנות גם בסוף, ב״מי מעביר למי״.',
+        spot: { x: 50, y: 59.2, w: 96, h: 10.8 },
+      },
+      {
+        image: 'guide/open-1.jpg',
+        title: 'שווי צ׳יפ',
+        text: 'כמה שקלים שווה צ׳יפ אחד. בסוף סופרים צ׳יפים והאפליקציה ממירה לשקלים; הכניסות תמיד בשקלים.',
+        spot: { x: 50, y: 70.4, w: 96, h: 10.8 },
+      },
+      {
+        image: 'guide/open-1.jpg',
+        title: 'מי מוסיף כניסות?',
+        text: '״רק מנהלים״: אתה והמנהלים המשותפים. ״כל אחד את שלו״: כל שחקן יכול גם להוסיף כניסות לעצמו. (בשולחן אונליין)',
+        spot: { x: 50, y: 84.7, w: 96, h: 16.8 },
+      },
+      {
+        image: 'guide/open-1.jpg',
+        title: 'פותחים את השולחן',
+        text: 'לוחצים ״פתח שולחן״. אפשר לשנות את ההגדרות גם באמצע הערב, בכפתור ⚙️ בשולחן.',
+        spot: { x: 50, y: 96.8, w: 96, h: 5 },
+      },
+    ],
+  },
+  {
+    id: 'seats',
+    title: 'הושבה ותחילת משחק',
+    summary: 'מושיבים את כולם, קנייה ראשונה, ״המשחק התחיל״',
+    steps: [
+      {
+        image: 'guide/seats-0.jpg',
+        title: 'מושיבים את כולם',
+        text: 'לפני שהמשחק מתחיל יש 9 כיסאות. לוחצים על ״+״ בכיסא פנוי, או על ״הוסף שחקן״ לכיסא הפנוי הבא.',
+        spot: { x: 37.1, y: 65.8, w: 16, h: 9 },
       },
       {
         image: 'guide/seats-3.jpg',
@@ -84,6 +129,19 @@ export const GUIDES = [
         text: 'בוחרים סכום (או ״סכום אחר״) ולוחצים ״הוסף שחקן״.',
         spot: { x: 50, y: 76.5, w: 95, h: 8.5 },
       },
+      {
+        image: 'guide/seats-0.jpg',
+        title: 'כולם יושבים? ״המשחק התחיל״',
+        text: 'לוחצים ״המשחק התחיל״. הכיסאות הריקים נעלמים, השחקנים מתפזרים סביב השולחן, ואפשר להתחיל לשחק.',
+        spot: { x: 67.4, y: 94.5, w: 61, h: 9.1 },
+      },
+    ],
+  },
+  {
+    id: 'buyins',
+    title: 'כניסות במהלך המשחק',
+    summary: 'קנייה חוזרת, ביטול טעות, מי שמגיע באמצע',
+    steps: [
       {
         image: 'guide/seats-1.jpg',
         title: 'קנייה חוזרת',
@@ -101,6 +159,18 @@ export const GUIDES = [
         title: 'טעות? מבטלים',
         text: '״בטל קנייה אחרונה״ מוחק את הכניסה האחרונה. כדי להחליף מקומות, גוררים שחקן לכיסא אחר.',
         spot: { x: 72.9, y: 92.9, w: 48, h: 10.5 },
+      },
+      {
+        image: 'guide/seats-1.jpg',
+        title: 'מישהו הגיע באמצע?',
+        text: 'לוחצים ״+ שחקן״.',
+        spot: { x: 15.5, y: 94.5, w: 27, h: 9 },
+      },
+      {
+        image: 'guide/seats-2.jpg',
+        title: 'בוחרים איפה הוא יושב',
+        text: 'לוחצים על אחד הפלוסים בין השחקנים, וממשיכים כמו בהושבה: מי מצטרף, ואז הקנייה הראשונה.',
+        spot: { x: 72, y: 23.7, w: 16, h: 8 },
       },
     ],
   },
@@ -132,6 +202,44 @@ export const GUIDES = [
         title: 'סוגרים את השולחן',
         text: 'רק מנהל השולחן לוחץ ״סגור את השולחן״ (פעמיים). התוצאות נשמרות, וכולם רואים מי מעביר למי.',
         spot: { x: 50, y: 94.6, w: 96, h: 9 },
+      },
+    ],
+  },
+  {
+    id: 'bit',
+    title: 'קישור ביט וטלפון',
+    summary: 'כדי שמי שמפסיד לך יוכל להעביר לך בביט בלחיצה (דורש התחברות)',
+    steps: [
+      {
+        image: 'guide/modes-1.jpg',
+        title: 'נכנסים לפרופיל',
+        text: 'במסך הבית לוחצים על השם שלך למעלה (״עריכה ←״).',
+        spot: { x: 50, y: 5.2, w: 96, h: 8.5 },
+      },
+      {
+        image: 'guide/profile-1.jpg',
+        title: 'קישור ביט אישי',
+        text: 'לוחצים ״📷 בחר צילום מסך של קוד ה־QR בביט״. בשלבים הבאים: איפה מוצאים את הקוד בביט.',
+        spot: { x: 50, y: 58.8, w: 96, h: 5.5 },
+      },
+      ...BIT_QR_GUIDE.steps,
+      {
+        image: 'guide/profile-1.jpg',
+        title: 'או מדביקים את הקישור',
+        text: 'אם הקישור כבר אצלך, אפשר להדביק אותו בשדה. ״✓ קישור ביט אישי״ אומר שהוא תקין.',
+        spot: { x: 50, y: 64, w: 96, h: 5 },
+      },
+      {
+        image: 'guide/profile-1.jpg',
+        title: 'או מספר טלפון',
+        text: 'אפשר גם (או במקום) מספר נייד לביט. מי שמעביר לך יעתיק אותו בלחיצה.',
+        spot: { x: 50, y: 76.7, w: 96, h: 5.5 },
+      },
+      {
+        image: 'guide/profile-1.jpg',
+        title: 'שומרים',
+        text: 'לוחצים ״שמור״. רק מי שצריך להעביר לך כסף יראה את הקישור או המספר, ורק עד שהוא משלם.',
+        spot: { x: 50, y: 87.5, w: 96, h: 6 },
       },
     ],
   },

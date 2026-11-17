@@ -194,7 +194,7 @@ export default function App() {
           </button>
           <span className="rounded-full bg-slate-700/60 px-2 py-0.5 text-xs font-bold text-slate-300">📱 מקומי</span>
           <GuideHelpButton
-            topic={view === 'settle' ? 'settle' : view === 'end' ? 'end' : 'seats'}
+            topic={view === 'settle' ? 'settle' : view === 'end' ? 'end' : started ? 'buyins' : 'seats'}
             className="ms-auto h-9 w-9 rounded-xl bg-slate-800 text-base font-extrabold text-slate-200 active:scale-95"
           />
           <button

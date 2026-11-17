@@ -210,7 +210,7 @@ export default function OnlineTable({ tableId, userId, onHome, showToast, onCele
             📜 יומן
           </button>
           <GuideHelpButton
-            topic={view.ended ? 'pay' : step === 'settle' ? 'settle' : step === 'end' ? 'end' : 'seats'}
+            topic={view.ended ? 'pay' : step === 'settle' ? 'settle' : step === 'end' ? 'end' : view.started ? 'buyins' : 'seats'}
             className={HEADER_BUTTON}
           />
           <button type="button" onClick={() => setPanel('manage')} className={HEADER_BUTTON} aria-label="ניהול שולחן">
