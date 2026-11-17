@@ -30,6 +30,7 @@ describe('the guides list ("📖 איך משתמשים")', () => {
   });
 
   it('the "?" on each screen opens a guide that exists (or the list)', () => {
+    expect(guideById('modes')?.id).toBe('modes');
     expect(guideById('seats')?.id).toBe('seats');
     expect(guideById('settle')?.id).toBe('settle');
     expect(guideById('no-such-guide')).toBeNull();
