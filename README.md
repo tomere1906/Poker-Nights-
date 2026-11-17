@@ -59,6 +59,7 @@ Poker Nights keeps track of the money during the night and does the math at the 
 - **Open until everyone has paid.** Closing the table ends the game (results are saved and counted in stats right away), but it stays "open for settling" on everyone's start screen ("2 of 5 paid") until the last transfer is marked paid. The manager can also close it by hand.
 - **"Paid ✓", live.** The payer, the receiver or a manager marks each transfer as paid; everyone sees it at once.
 - **The Bit button.** If the receiver added their personal Bit link (pasted, or read from a screenshot of their Bit QR code, right on the phone), "שלם בביט · 150 ₪" copies the amount and opens Bit straight on a transfer to them. Otherwise one tap copies their phone number, shows the amount, and opens Bit. The number and link are visible only to people who still owe that person money, and only while the settling is open, enforced in the database.
+- **Built-in guides.** "📖 איך משתמשים באפליקציה" on the start screen and a "?" on every table screen open step-by-step guides with screenshots: local vs online, opening a table, seating, buy-ins, a player leaving with cash, who pays whom, and paying in Bit.
 - **Asked only when needed.** A winner who has neither a Bit link nor a phone number saved is asked for one on the settlement screen, not at sign-up. Once it's saved, the Bit button appears for the payers by itself.
 
 ### Stats

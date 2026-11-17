@@ -5,6 +5,7 @@ import { isSupabaseConfigured } from '../lib/supabase.js';
 import { listOpenTables } from '../lib/onlineTable.js';
 import { CardsIcon, ChipIcon } from './Icons.jsx';
 import AccountBar from './AccountBar.jsx';
+import { GuideHubButton } from './GuideHub.jsx';
 import { friendlyError } from '../lib/errors.js';
 
 const PRIMARY =
@@ -144,6 +145,7 @@ export default function HomeScreen({
         </div>
         <h1 className="text-3xl font-extrabold tracking-tight">Poker Nights</h1>
         <p className="mt-1 text-slate-400">הקלפים עליכם, החשבון עלינו</p>
+        <GuideHubButton />
       </div>
 
       {isSupabaseConfigured && !auth.loading && (

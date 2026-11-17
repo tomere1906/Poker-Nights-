@@ -18,6 +18,7 @@ import ProfileScreen from './components/ProfileScreen.jsx';
 import JoinScreen from './components/JoinScreen.jsx';
 import StatsScreen from './components/StatsScreen.jsx';
 import LocalSettingsSheet from './components/LocalSettingsSheet.jsx';
+import { GuideHelpButton } from './components/GuideHub.jsx';
 import { CardsIcon } from './components/Icons.jsx';
 import { friendlyError } from './lib/errors.js';
 
@@ -192,11 +193,15 @@ export default function App() {
             <h1 className="text-2xl font-extrabold tracking-tight">Poker Nights</h1>
           </button>
           <span className="rounded-full bg-slate-700/60 px-2 py-0.5 text-xs font-bold text-slate-300">📱 מקומי</span>
+          <GuideHelpButton
+            topic={view === 'settle' ? 'settle' : view === 'end' ? 'end' : started ? 'buyins' : 'seats'}
+            className="ms-auto h-9 w-9 rounded-xl bg-slate-800 text-base font-extrabold text-slate-200 active:scale-95"
+          />
           <button
             type="button"
             onClick={() => setLocalSettings(true)}
             aria-label="הגדרות השולחן"
-            className="ms-auto rounded-xl bg-slate-800 px-3 py-2 text-sm font-bold text-slate-200 active:scale-95"
+            className="rounded-xl bg-slate-800 px-3 py-2 text-sm font-bold text-slate-200 active:scale-95"
           >
             ⚙️
           </button>
