@@ -258,7 +258,7 @@ export default function OnlineTable({ tableId, userId, onHome, showToast, onCele
     );
   }
 
-  if (panel === 'log') return <TableLog entries={view.log} tableName={view.name} onBack={() => setPanel(null)} />;
+  if (panel === 'log') return <TableLog entries={view.log} money={view.money} players={view.players} tableName={view.name} onBack={() => setPanel(null)} />;
 
   const mine = (player) => Boolean(player?.userId) && player.userId === userId;
   const seatOf = (id) => view.players.find((p) => p.id === id);
