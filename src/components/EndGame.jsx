@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { DEFAULT_CHIP_VALUE, EXITS, netOf, potTotal, totalIn } from '../lib/game.js';
+import { DEFAULT_CHIP_VALUE, EXITS, boxCount, chipsToShekels, netOf, potTotal, shekelsToChips, totalIn } from '../lib/game.js';
 import { formatChipValue, formatShekel } from '../lib/format.js';
 import Avatar from './Avatar.jsx';
 import PlayerName from './PlayerName.jsx';
 import CashForm from './CashForm.jsx';
 import ResultField from './ResultField.jsx';
+import AmountInput from './AmountInput.jsx';
 import { DEFAULT_RESULT_UNIT } from '../lib/result.js';
 import { cashRoom } from '../lib/settlement.js';
 
@@ -65,6 +66,40 @@ function CashSection({ players, cash, netOf, onAdd, onRemove }) {
             {losers.length === 0 ? 'קודם הזינו תוצאות – מזומן רק ממי שהפסיד' : '+ רשום מזומן ששולם'}
           </button>
         ))}
+    </section>
+  );
+}
+
+// "ספירת קופה": before typing results, count every chip on the table and
+// compare it to what should be there ("על השולחן"). A gap means a buy-in was
+// missed or recorded by mistake, and it's easiest to find now. Only a check:
+// nothing is saved and nothing is blocked.
+function BoxCount({ players, chipValue }) {
+  const [typed, setTyped] = useState(0);
+  const inChips = chipValue !== DEFAULT_CHIP_VALUE;
+  const { expected, gap } = boxCount(players, inChips ? chipsToShekels(typed, chipValue) : typed);
+  return (
+    <section className="mb-4 rounded-3xl bg-slate-800/70 p-3 shadow-lg ring-1 ring-white/5">
+      <h3 className="font-bold">🧮 ספירת קופה</h3>
+      <p className="mb-2 text-xs text-slate-400">
+        לפני שמקלידים תוצאות: ספרו את כל הצ׳יפים שעל השולחן. צריך להיות {formatShekel(expected)}
+        {inChips && ` (${shekelsToChips(expected, chipValue).toLocaleString('he-IL')} צ׳יפים)`}
+      </p>
+      <AmountInput value={typed} onChange={setTyped} placeholder="כמה ספרתם?" suffix={inChips ? 'צ׳יפים' : '₪'} />
+      {typed > 0 && (
+        <p
+          role="status"
+          className={`mt-2 rounded-2xl px-3 py-2 text-sm font-bold ${
+            gap === 0 ? 'bg-emerald-400/15 text-emerald-200' : 'bg-amber-300/15 text-amber-100'
+          }`}
+        >
+          {gap === 0
+            ? '✓ הקופה תואמת לכניסות – אפשר להקליד תוצאות'
+            : gap < 0
+              ? `⚠️ חסרים ${formatShekel(-gap)} על השולחן. אולי נרשמה כניסה שלא נכנסה? בדקו את הכניסות לפני התוצאות`
+              : `⚠️ יש ${formatShekel(gap)} יותר מהרשום. אולי כניסה שלא נרשמה? בדקו את הכניסות לפני התוצאות`}
+        </p>
+      )}
     </section>
   );
 }
@@ -143,6 +178,8 @@ export default function EndGame({ state, onFinal, onBack, onSettle, onAddCash, o
         </button>
         <h2 className="text-2xl font-extrabold">סיום משחק 🏁</h2>
       </div>
+
+      <BoxCount players={players} chipValue={chipValue} />
 
       <p className="mb-3 text-sm text-slate-400">
         מה כל אחד אומר? בכל שורה בוחרים איך הוא מספר: רווח/הפסד, צ׳יפים או כסף

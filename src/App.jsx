@@ -70,10 +70,11 @@ export default function App() {
   const endConfetti = useCallback(() => setConfetti(0), []);
   const celebrate = useCallback(() => setConfetti((n) => n + 1), []);
 
-  const showToast = useCallback((text) => {
+  // ms: how long it stays (longer for a message the player has to read).
+  const showToast = useCallback((text, ms = 1800) => {
     clearTimeout(toastTimer.current);
     setToast({ text, key: Date.now() });
-    toastTimer.current = setTimeout(() => setToast(null), 1800);
+    toastTimer.current = setTimeout(() => setToast(null), ms);
   }, []);
 
   const setView = (view) => dispatch({ type: 'setView', view });

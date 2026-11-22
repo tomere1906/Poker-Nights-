@@ -8,6 +8,7 @@ import { firstFreeColor, suggestedColor } from './colors.js';
 import { appUrl } from './auth.js';
 import { friendlyError } from './errors.js';
 import { cleanAdjust } from './settlement.js';
+import { MONEY_ACTIONS } from './moneyLog.js';
 
 const TABLE_COLUMNS =
   'id, name, manager_id, status, initial_buy_in, rebuy_amounts, rounding, chip_value, buy_in_mode, end_mode, invite_code, created_at, ended_at, settled_at, settled_manually, adjust_method, adjust_player';
@@ -128,7 +129,7 @@ function optional({ data, error }) {
 }
 
 async function loadTable(tableId) {
-  const [table, players, buyIns, members, log, cash, transfers, phones] = await Promise.all([
+  const [table, players, buyIns, members, log, cash, transfers, phones, money] = await Promise.all([
     // poker_tables reaches profiles several ways (manager, members, players): name the FK.
     supabase
       .from('poker_tables')
@@ -160,6 +161,15 @@ async function loadTable(tableId) {
       .order('position'),
     // RLS returns only my own number and the numbers of people I have to transfer money to.
     supabase.from('profile_phones').select('user_id, phone, bit_link'),
+    // "כניסות ויציאות": every buy-in and exit of the night, never cut off by the
+    // 300 newest rows above (results typed at the end log many rows).
+    supabase
+      .from('table_log')
+      .select('id, action, details, created_at, actor_id, actor:profiles(display_name)')
+      .eq('table_id', tableId)
+      .in('action', MONEY_ACTIONS)
+      .order('created_at', { ascending: false })
+      .limit(3000),
   ]);
   return {
     table: must(table),
@@ -167,6 +177,7 @@ async function loadTable(tableId) {
     buyIns: must(buyIns),
     members: must(members),
     log: must(log),
+    money: must(money),
     cash: must(cash),
     transfers: optional(transfers),
     phones: optional(phones),
@@ -288,6 +299,7 @@ export function toView(raw, userId) {
     // { userId: 'https://www.bitpay.co.il/app/me/…' }: personal Bit links, same privacy as the phones.
     bitLinks: Object.fromEntries((raw.phones ?? []).filter((p) => p.bit_link).map((p) => [p.user_id, p.bit_link])),
     log: raw.log,
+    money: raw.money ?? [],
   };
 }
 

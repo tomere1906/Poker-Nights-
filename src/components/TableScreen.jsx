@@ -46,6 +46,11 @@ export default function TableScreen({
   const full = seated.length >= MAX_PLAYERS;
   const activePlayer = sheet?.type === 'player' && players.find((p) => p.id === sheet.id);
 
+  // Players whose buy-in is still being saved: their buttons wait, so a slow
+  // connection never turns one tap into two buy-ins.
+  const [saving, setSaving] = useState({});
+  const markSaving = (id, d) => setSaving((m) => ({ ...m, [id]: Math.max(0, (m[id] ?? 0) + d) }));
+
   async function act(fn, success) {
     try {
       await fn();
@@ -204,11 +209,21 @@ export default function TableScreen({
           canManage={canManage}
           canSelfAdd={canSelfAdd(activePlayer)}
           onClose={close}
-          onBuyIn={(amount) => {
+          saving={(saving[activePlayer.id] ?? 0) > 0}
+          onBuyIn={async (amount) => {
+            const player = activePlayer;
             close();
-            act(() => onBuyIn(activePlayer, amount), `${activePlayer.name}: קנייה ${formatShekel(amount)}`);
+            showToast(`שומר קנייה של ${formatShekel(amount)}…`);
+            markSaving(player.id, 1);
+            await act(() => onBuyIn(player, amount), `${player.name}: קנייה ${formatShekel(amount)} ✓`);
+            markSaving(player.id, -1);
           }}
-          onUndo={() => act(() => onUndo(activePlayer))}
+          onUndo={async () => {
+            const player = activePlayer;
+            markSaving(player.id, 1);
+            await act(() => onUndo(player), `בוטלה קנייה של ${formatShekel(player.buyIns[player.buyIns.length - 1])}`);
+            markSaving(player.id, -1);
+          }}
           onRemove={() => {
             close();
             act(() => onRemove(activePlayer));
