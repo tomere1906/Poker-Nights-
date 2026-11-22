@@ -139,6 +139,14 @@ export function onTableTotal(players) {
   return Math.max(0, potTotal(players) - taken);
 }
 
+// "ספירת קופה": the chips counted on the table at the end (in ₪) against what
+// should be there ("על השולחן"). gap > 0: more than recorded (a buy-in that
+// wasn't written down?), gap < 0: missing (one written down but not paid?).
+export function boxCount(players, counted) {
+  const expected = onTableTotal(players);
+  return { expected, counted, gap: counted - expected };
+}
+
 export function initials(name) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return '?';

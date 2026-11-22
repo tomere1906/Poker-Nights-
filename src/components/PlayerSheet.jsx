@@ -181,6 +181,7 @@ export default function PlayerSheet({
   chipValue = DEFAULT_CHIP_VALUE,
   canManage = true,
   canSelfAdd = false,
+  saving = false,
   onBuyIn,
   onUndo,
   onRemove,
@@ -191,6 +192,8 @@ export default function PlayerSheet({
 }) {
   const [custom, setCustom] = useState(0);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  // Undoing a buy-in takes a second tap, like removing a player.
+  const [confirmUndo, setConfirmUndo] = useState(false);
   const [showHistory, setShowHistory] = useState(!canManage && !canSelfAdd);
   const [editing, setEditing] = useState(false);
   const [pickingExit, setPickingExit] = useState(false);
@@ -324,14 +327,18 @@ export default function PlayerSheet({
 
       {canAdd && (
         <>
-          <p className="mb-2 text-sm text-slate-400">{canManage ? 'קנייה חוזרת' : 'הוסף לעצמך קנייה'}</p>
+          <p className="mb-2 text-sm text-slate-400">
+            {canManage ? 'קנייה חוזרת' : 'הוסף לעצמך קנייה'}
+            {saving && <span className="ms-2 font-bold text-amber-200">שומר…</span>}
+          </p>
           <div className="mb-2 grid gap-2" style={{ gridTemplateColumns: `repeat(${rebuyAmounts.length}, 1fr)` }}>
             {rebuyAmounts.map((a) => (
               <button
                 key={a}
                 type="button"
                 onClick={() => onBuyIn(a)}
-                className="rounded-2xl bg-amber-300 py-4 text-lg font-extrabold text-slate-900 shadow-lg shadow-amber-300/20 transition active:scale-95"
+                disabled={saving}
+                className="rounded-2xl bg-amber-300 py-4 text-lg font-extrabold text-slate-900 shadow-lg shadow-amber-300/20 transition active:scale-95 disabled:opacity-40"
               >
                 <span dir="ltr">+{a}</span>
               </button>
@@ -341,7 +348,7 @@ export default function PlayerSheet({
             className="mb-5 flex gap-2"
             onSubmit={(e) => {
               e.preventDefault();
-              if (custom > 0) onBuyIn(custom);
+              if (custom > 0 && !saving) onBuyIn(custom);
             }}
           >
             <div className="flex-1">
@@ -349,7 +356,7 @@ export default function PlayerSheet({
             </div>
             <button
               type="submit"
-              disabled={custom <= 0}
+              disabled={custom <= 0 || saving}
               className="rounded-2xl bg-amber-300 px-5 font-bold text-slate-900 transition active:scale-95 disabled:opacity-40"
             >
               הוסף
@@ -379,10 +386,17 @@ export default function PlayerSheet({
           {count > 1 && !exit && (
             <button
               type="button"
-              onClick={onUndo}
-              className="flex-1 rounded-2xl bg-slate-800 py-3 font-medium text-slate-200 transition active:scale-95"
+              disabled={saving}
+              onClick={() => {
+                if (!confirmUndo) return setConfirmUndo(true);
+                setConfirmUndo(false);
+                onUndo();
+              }}
+              className={`flex-1 rounded-2xl py-3 font-medium transition active:scale-95 disabled:opacity-40 ${
+                confirmUndo ? 'bg-amber-300 font-bold text-slate-900' : 'bg-slate-800 text-slate-200'
+              }`}
             >
-              בטל קנייה אחרונה ({formatShekel(lastBuyIn)})
+              {confirmUndo ? `לבטל ${formatShekel(lastBuyIn)}? הקש שוב` : `בטל קנייה אחרונה (${formatShekel(lastBuyIn)})`}
             </button>
           )}
           <button

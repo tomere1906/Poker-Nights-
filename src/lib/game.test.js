@@ -15,6 +15,7 @@ import {
   netOf,
   normalizeState,
   onTableTotal,
+  boxCount,
   potTotal,
   shekelsToChips,
   timesOf,
@@ -597,5 +598,22 @@ describe('leaving mid-game', () => {
   it('ignores an unknown exit kind', () => {
     const s = game();
     expect(out(s, 'flew', 5)).toBe(s);
+  });
+});
+
+describe('boxCount', () => {
+  const players = [
+    { id: 'a', buyIns: [100, 100] },
+    { id: 'b', buyIns: [100] },
+    { id: 'c', buyIns: [100, 50], out: { kind: 'amount', chips: 80 } },
+  ];
+
+  it('compares the counted chips to what should be on the table (minus what leavers took)', () => {
+    expect(boxCount(players, 370)).toEqual({ expected: 370, counted: 370, gap: 0 });
+  });
+
+  it('shows money missing or extra', () => {
+    expect(boxCount(players, 320).gap).toBe(-50);
+    expect(boxCount(players, 420).gap).toBe(50);
   });
 });

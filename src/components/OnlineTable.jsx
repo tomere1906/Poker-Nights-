@@ -11,6 +11,7 @@ import { adjustReady, settle, storedAdjustment } from '../lib/settlement.js';
 import { openBit, openBitLink } from '../lib/bit.js';
 import { copyText } from '../lib/clipboard.js';
 import { formatShekel } from '../lib/format.js';
+import { buyInNotice } from '../lib/buyInNotice.js';
 import { formatPhone } from '../lib/phone.js';
 import { saveMyBitDetails } from '../lib/auth.js';
 import PhonePrompt from './PhonePrompt.jsx';
@@ -155,6 +156,18 @@ export default function OnlineTable({ tableId, userId, onHome, showToast, onCele
     }
     wasSettling.current = view.settling;
   }, [view, showToast, onCelebrate]);
+
+  // A buy-in someone else added, cancelled or changed on my seat: my phone says
+  // so, with my new total (the log rows that are new since the last load).
+  const seenLog = useRef(null);
+  useEffect(() => {
+    if (!view) return;
+    const fresh = seenLog.current ? view.log.filter((l) => !seenLog.current.has(l.id)) : [];
+    seenLog.current = new Set(view.log.map((l) => l.id));
+    const me = view.players.find((p) => p.userId && p.userId === userId) ?? null;
+    const notice = buyInNotice(fresh, me, userId);
+    if (notice) showToast(notice, 4500);
+  }, [view, userId, showToast]);
 
   // Before closing: results as typed. After: the stored, settled results.
   const entries = useMemo(() => {
