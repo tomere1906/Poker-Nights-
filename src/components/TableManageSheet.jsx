@@ -34,7 +34,7 @@ export default function TableManageSheet({ view, actions, onDeleted, onClose, on
       <div className="-mx-1 max-h-[65dvh] space-y-5 overflow-y-auto px-1 py-1">
         <section>
           <p className="mb-2 text-sm text-slate-400">שם השולחן</p>
-          {isManager ? (
+          {view.canManage ? (
             <form
               className="flex gap-2"
               onSubmit={(e) => {
@@ -85,10 +85,10 @@ export default function TableManageSheet({ view, actions, onDeleted, onClose, on
           <p className="mb-2 text-sm text-slate-400">עיגול סכומים</p>
           <RoundingPicker
             value={view.settings.rounding}
-            disabled={!isManager || view.ended}
+            disabled={!view.canManage || view.ended}
             onChange={(unit) => run(() => actions.setRounding(unit))}
           />
-          {!isManager && <p className="mt-2 text-xs text-slate-500">רק מנהל השולחן משנה את זה</p>}
+          {!view.canManage && <p className="mt-2 text-xs text-slate-500">רק המנהלים משנים את זה</p>}
         </section>
 
         <section>
@@ -109,7 +109,7 @@ export default function TableManageSheet({ view, actions, onDeleted, onClose, on
               <button
                 key={m.id}
                 type="button"
-                disabled={!isManager}
+                disabled={!view.canManage}
                 onClick={() => run(() => actions.setBuyInMode(m.id))}
                 aria-pressed={view.buyInMode === m.id}
                 className={`w-full rounded-2xl p-3 text-start transition active:scale-[0.99] disabled:active:scale-100 ${
@@ -124,7 +124,7 @@ export default function TableManageSheet({ view, actions, onDeleted, onClose, on
               </button>
             ))}
           </div>
-          {!isManager && <p className="mt-2 text-xs text-slate-500">רק מנהל השולחן משנה את זה</p>}
+          {!view.canManage && <p className="mt-2 text-xs text-slate-500">רק המנהלים משנים את זה</p>}
         </section>
 
         <section>

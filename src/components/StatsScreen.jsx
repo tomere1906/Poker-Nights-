@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { deleteAllImported, hideGame, importGames, loadStats, removeGameForGood, unhideGame } from '../lib/statsData.js';
-import { MATE_SORTS, personalStats, sortMates, withAverages } from '../lib/stats.js';
+import { MATE_SORTS, personalStats, sortMates, withAverages, withMe } from '../lib/stats.js';
 import { formatDate, formatShekel } from '../lib/format.js';
 import { suggestedColor } from '../lib/colors.js';
 import Avatar from './Avatar.jsx';
@@ -289,15 +289,21 @@ function Mine({ games, hiddenCount, onOpenTable, onOptions, onShowHidden, import
   );
 }
 
-function Mates({ mates }) {
+// me: { userId, name, color } (my row joins the ranking), or null.
+function Mates({ mates, games, me }) {
   const [by, setBy] = useState('total');
-  const sorted = useMemo(() => sortMates(withAverages(mates), by), [mates, by]);
+  const sorted = useMemo(
+    () => sortMates(withAverages(me ? withMe(mates, games, me) : mates), by),
+    [mates, games, me, by]
+  );
   if (mates.length === 0) {
     return <p className="rounded-3xl bg-slate-800/70 p-6 text-center text-slate-400">עוד לא שיחקת עם אף אחד בשולחן סגור</p>;
   }
   return (
     <div className="space-y-3">
-      <p className="text-xs text-slate-500">המספרים רק מהמשחקים שבהם שיחקת איתם</p>
+      <p className="text-xs text-slate-500">
+        המספרים של כל אחד רק מהמשחקים שבהם שיחקתם יחד. שלך: מכל המשחקים שלך באפליקציה
+      </p>
       <div className="flex gap-2" role="group" aria-label="מיון">
         {Object.entries(MATE_SORTS).map(([id, s]) => (
           <button
@@ -315,12 +321,18 @@ function Mates({ mates }) {
       </div>
       <ul className="space-y-2">
         {sorted.map((m, i) => (
-          <li key={m.key} className="flex items-center gap-3 rounded-2xl bg-slate-800/70 p-3 ring-1 ring-white/5">
+          <li
+            key={m.key}
+            className={`flex items-center gap-3 rounded-2xl p-3 ring-1 ${
+              m.isMe ? 'bg-amber-300/10 ring-amber-300/40' : 'bg-slate-800/70 ring-white/5'
+            }`}
+          >
             <span className="w-5 text-center text-sm text-slate-500">{i + 1}</span>
             <Avatar player={{ name: m.name, color: m.color ?? suggestedColor(m.key) }} size="h-10 w-10 text-sm" />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 font-bold">
                 <PlayerName name={m.name} />
+                {m.isMe && <span className="shrink-0 rounded-full bg-amber-300 px-1.5 text-[11px] font-bold text-slate-900">אני</span>}
                 {m.isGuest && <span className="shrink-0 rounded-full bg-white/10 px-1.5 text-[11px] font-medium text-slate-300">אורח</span>}
               </div>
               <p className="text-xs text-slate-400">
@@ -343,6 +355,7 @@ const TABS = [
 // Stats from closed online games the viewer played in. Only the viewer sees them.
 export default function StatsScreen({
   userId,
+  profile = null,
   onBack,
   onOpenTable,
   showToast = () => {},
@@ -452,7 +465,11 @@ export default function StatsScreen({
         </>
       ) : (
         <>
-          <Mates mates={data.mates} />
+          <Mates
+            mates={data.mates}
+            games={data.games}
+            me={profile && userId ? { userId, name: profile.display_name || 'אני', color: profile.color ?? suggestedColor(userId) } : null}
+          />
           {data.hidden.length > 0 && (
             <p className="mt-3 text-xs text-slate-500">לא כולל {data.hidden.length === 1 ? 'משחק מוסתר אחד' : `${data.hidden.length} משחקים מוסתרים`}</p>
           )}
