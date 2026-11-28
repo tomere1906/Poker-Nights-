@@ -22,14 +22,12 @@ import { GuideHelpButton } from './GuideHub.jsx';
 const HEADER_BUTTON = 'rounded-xl bg-slate-800 px-3 py-2 text-sm font-bold text-slate-200 active:scale-95';
 const BIG_BUTTON = 'w-full rounded-2xl py-4 text-lg font-extrabold transition active:scale-[0.98]';
 
-// Closing the table: the manager taps twice. Co-managers see who closes it.
+// Closing the table: the manager or a co-manager taps twice (the manager may
+// have left the table already).
 // blocked: results that don't add up and nobody chose who covers the difference.
-function CloseTableButton({ isManager, missing, blocked, onClose }) {
+function CloseTableButton({ missing, blocked, onClose }) {
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
-  if (!isManager) {
-    return <p className="rounded-2xl bg-slate-800/70 py-3 text-center text-sm text-slate-400">רק מנהל השולחן סוגר את השולחן 🔒</p>;
-  }
   return (
     <button
       type="button"
@@ -349,10 +347,10 @@ export default function OnlineTable({ tableId, userId, onHome, showToast, onCele
         <button type="button" onClick={onHome} className={`${BIG_BUTTON} bg-slate-800 text-slate-100`}>
           חזרה למסך הבית
         </button>
-        {view.isManager && view.settling && (
+        {view.canManage && view.settling && (
           <CloseSettlingButton paid={paidCount} total={view.transfers.length} onClose={() => actions.closeSettling().catch(fail)} />
         )}
-        {view.isManager && <ReopenButton onReopen={() => actions.reopen().catch(fail)} />}
+        {view.canManage && <ReopenButton onReopen={() => actions.reopen().catch(fail)} />}
       </Settlement>
     );
   } else if (step === 'end' && view.canManage) {
@@ -375,14 +373,13 @@ export default function OnlineTable({ tableId, userId, onHome, showToast, onCele
         absent={absent}
         manager={managerSeat}
         onAbsentChange={(id, away) => actions.setAbsent(id, away).catch(fail)}
-        onRoundingChange={view.isManager ? (unit) => actions.setRounding(unit).catch(fail) : null}
+        onRoundingChange={view.canManage ? (unit) => actions.setRounding(unit).catch(fail) : null}
         adjust={view.adjust}
-        onAdjustChange={view.isManager ? (adjust) => actions.setAdjust(adjust).catch(fail) : null}
+        onAdjustChange={view.canManage ? (adjust) => actions.setAdjust(adjust).catch(fail) : null}
         tableName={view.name}
         onBack={() => setStep('end')}
       >
         <CloseTableButton
-          isManager={view.isManager}
           missing={missing}
           blocked={!adjustReady(entries, view.settings.rounding, view.adjust)}
           onClose={async () => {

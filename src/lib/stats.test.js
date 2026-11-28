@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { personalStats, sortMates, withAverages } from './stats.js';
+import { personalStats, sortMates, withAverages, withMe } from './stats.js';
 
 const day = (n) => Date.UTC(2026, 9, n, 22);
 const game = (n, net, buyInTotal = 100, buyInCount = 1) => ({
@@ -96,5 +96,24 @@ describe('personalStats with imported nights', () => {
 
   it('…and are null (not shown) when no game has buy-ins', () => {
     expect(personalStats([imported(1, 50), imported(2, -50)])).toMatchObject({ withBuyIns: 0, avgBuyIns: null, avgBuyInAmount: null, lostAll: null });
+  });
+});
+
+describe('withMe', () => {
+  const mates = [
+    { key: 'u2', userId: 'u2', name: 'עידו', games: 3, total: 200 },
+    { key: 'guest:בן', userId: null, isGuest: true, name: 'בן', games: 1, total: -50 },
+  ];
+  const me = { userId: 'u1', name: 'תומר', color: 3 };
+
+  it('adds me, from my online games only, so I can be ranked with everyone', () => {
+    const games = [{ net: 100 }, { net: -40 }, { net: 500, imported: true }];
+    const ranked = sortMates(withAverages(withMe(mates, games, me)));
+    expect(ranked.map((m) => m.name)).toEqual(['עידו', 'תומר', 'בן']);
+    expect(ranked[1]).toMatchObject({ isMe: true, games: 2, total: 60, average: 30 });
+  });
+
+  it('adds nothing when I have no online games', () => {
+    expect(withMe(mates, [{ net: 10, imported: true }], me)).toBe(mates);
   });
 });

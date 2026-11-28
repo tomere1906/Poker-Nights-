@@ -134,7 +134,7 @@ export default function App() {
       )}
 
       {!needsName && !invite && screen === 'stats' && auth.session && (
-        <StatsScreen userId={auth.session.user.id} onBack={goHome} onOpenTable={openOnline} showToast={showToast} />
+        <StatsScreen userId={auth.session.user.id} profile={auth.profile} onBack={goHome} onOpenTable={openOnline} showToast={showToast} />
       )}
 
       {!needsName && !invite && screen === 'profile' && auth.profile && (

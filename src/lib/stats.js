@@ -74,3 +74,22 @@ export function sortMates(mates, by = 'total') {
     (a, b) => value(b) - value(a) || b.games - a.games || a.name.localeCompare(b.name, 'he')
   );
 }
+
+// "החבר׳ה שלי" with me in it, so I see where I stand: my online games (imported
+// nights have no tablemates, so they're left out, like everyone else's numbers).
+// me: { userId, name, color }. Marked isMe for the screen.
+export function withMe(mates, games, me) {
+  const online = games.filter((g) => !g.imported);
+  if (online.length === 0) return mates;
+  const row = {
+    key: `me:${me.userId}`,
+    userId: me.userId,
+    isGuest: false,
+    isMe: true,
+    name: me.name,
+    color: me.color,
+    games: online.length,
+    total: online.reduce((s, g) => s + g.net, 0),
+  };
+  return [...mates.filter((m) => m.userId !== me.userId), row];
+}

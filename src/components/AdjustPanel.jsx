@@ -69,7 +69,7 @@ export function AdjustChoice({ gap, adjust, players, canWinners, onChange }) {
         </div>
       ) : (
         <p className="rounded-2xl bg-slate-950/40 px-3 py-2 text-sm text-slate-300">
-          {chosen ? `מנהל השולחן בחר: ${ADJUST_LABELS[chosen]}` : 'מנהל השולחן בוחר מי מכסה את ההפרש'}
+          {chosen ? `נבחר: ${ADJUST_LABELS[chosen]}` : 'המנהלים בוחרים מי מכסה את ההפרש'}
         </p>
       )}
     </div>

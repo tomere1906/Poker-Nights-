@@ -18,6 +18,7 @@
 --         T11 (630+): the manager chooses who covers results that don't add up; logged, locked once ended
 --         T12 (670+): the adjustment log shows each player's real change, rounding included
 --         T13 (700+): personal Bit links: same private table and privacy rules as the phone for Bit
+--         T14 (740+): the manager leaves; the co-manager closes the night alone (choice, rounding, close, reopen, settling)
 -- Each case runs as a real Data API role (authenticated/anon) with that user's JWT.
 -- 'postgres' cases simulate the system itself (e.g. Supabase Auth updating auth.users).
 --
@@ -27,6 +28,9 @@
 --   rows:N      UPDATE/DELETE must affect exactly N rows (0 = silently filtered by RLS)
 --   count:N     SELECT count(*) must return N
 --   error:CODE  must fail with that SQLSTATE (e.g. 23503 foreign key)
+--   error:22012 on "with u as (<change> returning 1) select 1/(count(*) - 1) from u": the change was
+--               ALLOWED and hit exactly one row, then the division by zero undoes it (so later cases
+--               see the table as it was). Blocked = 42501, nothing changed = no error: both fail.
 
 do $test$
 declare
@@ -175,8 +179,8 @@ begin
       (151, 'Co-manager C sets a per-table name',        'C', $$update public.table_players set nickname = 'פי' where id = 'c0000000-0000-4000-8000-000000000001'$$, 'rows:1'),
       (152, 'Co-manager C enters a result',              'C', $$update public.table_players set final_value = 20 where id = 'c0000000-0000-4000-8000-000000000002'$$, 'rows:1'),
       (153, 'Co-manager C starts the game',              'C', $$update public.poker_tables set status = 'playing' where id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'$$, 'rows:1'),
-      (154, 'Co-manager C cannot end the game',          'C', $$update public.poker_tables set status = 'ended' where id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'$$, 'deny'),
-      (155, 'Co-manager C cannot change the buy-in mode', 'C', $$update public.poker_tables set buy_in_mode = 'self_add' where id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'$$, 'deny'),
+      (154, 'Co-manager C may end the game, but not without results', 'C', $$update public.poker_tables set status = 'ended' where id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'$$, 'error:23514'),
+      (155, 'Co-manager C may change the buy-in mode (undone)', 'C', $$with u as (update public.poker_tables set buy_in_mode = 'self_add' where id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' returning 1) select 1/(count(*) - 1) from u$$, 'error:22012'),
       (156, 'Co-manager C cannot appoint co-managers',   'C', $$update public.table_members set is_co_manager = true where user_id = '22222222-2222-4222-8222-222222222222' and table_id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'$$, 'rows:0'),
       (157, 'Co-manager C cannot change the invite code', 'C', $$update public.poker_tables set invite_code = 'new' where id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'$$, 'deny'),
       (158, 'Nobody can record a buy-in in someone else''s name', 'C', $$insert into public.buy_ins (table_id, player_id, amount, created_by) values ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c0000000-0000-4000-8000-000000000002', 50, '11111111-1111-4111-8111-111111111111')$$, 'deny'),
@@ -192,7 +196,7 @@ begin
       (166, 'P cannot delete his own buy-in',            'P', $$delete from public.buy_ins where id = 'd0000000-0000-4000-8000-000000000001'$$, 'rows:0'),
       (167, 'P cannot record his buy-in as the manager', 'P', $$insert into public.buy_ins (table_id, player_id, amount, created_by) values ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c0000000-0000-4000-8000-000000000001', 50, '11111111-1111-4111-8111-111111111111')$$, 'deny'),
       (168, 'S cannot add buy-ins even in self-add mode', 'S', $$insert into public.buy_ins (table_id, player_id, amount) values ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'c0000000-0000-4000-8000-000000000001', 50)$$, 'deny'),
-      (169, 'Co-manager C cannot end via end_game',      'C', $$select public.end_game('cccccccc-cccc-4ccc-8ccc-cccccccccccc', '{"c0000000-0000-4000-8000-000000000001": 10, "c0000000-0000-4000-8000-000000000002": 20, "c0000000-0000-4000-8000-000000000003": -30, "c0000000-0000-4000-8000-000000000004": 0}')$$, 'deny'),
+      (169, 'Co-manager C may end via end_game (undone)', 'C', $$select 1/(count(*) - 1) from (select public.end_game('cccccccc-cccc-4ccc-8ccc-cccccccccccc', '{"c0000000-0000-4000-8000-000000000001": 10, "c0000000-0000-4000-8000-000000000002": 20, "c0000000-0000-4000-8000-000000000003": -30, "c0000000-0000-4000-8000-000000000004": 0}')) x$$, 'error:22012'),
 
       -- ---------------- removing a co-manager ----------------
       (170, 'M removes C as co-manager',                 'M', $$update public.table_members set is_co_manager = false where table_id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' and user_id = '55555555-5555-4555-8555-555555555555'$$, 'rows:1'),
@@ -257,7 +261,7 @@ begin
       (235, 'M adds buy-ins in T5',                        'M', $$insert into public.buy_ins (table_id, player_id, amount) values ('ffffffff-ffff-4fff-8fff-ffffffffffff', 'f0000000-0000-4000-8000-000000000001', 100), ('ffffffff-ffff-4fff-8fff-ffffffffffff', 'f0000000-0000-4000-8000-000000000002', 50), ('ffffffff-ffff-4fff-8fff-ffffffffffff', 'f0000000-0000-4000-8000-000000000003', 50)$$, 'ok'),
       (236, 'P sees the table name',                       'P', $$select count(*) from public.poker_tables where id = 'ffffffff-ffff-4fff-8fff-ffffffffffff' and name = 'שישי אצל אסף'$$, 'count:1'),
       (237, 'M renames T5',                                'M', $$update public.poker_tables set name = 'שישי אצל תומר' where id = 'ffffffff-ffff-4fff-8fff-ffffffffffff'$$, 'rows:1'),
-      (238, 'Co-manager C cannot rename the table',        'C', $$update public.poker_tables set name = 'של C' where id = 'ffffffff-ffff-4fff-8fff-ffffffffffff'$$, 'deny'),
+      (238, 'Co-manager C may rename the table (undone)',  'C', $$with u as (update public.poker_tables set name = 'של C' where id = 'ffffffff-ffff-4fff-8fff-ffffffffffff' returning 1) select 1/(count(*) - 1) from u$$, 'error:22012'),
       (239, 'P cannot rename the table',                   'P', $$update public.poker_tables set name = 'של P' where id = 'ffffffff-ffff-4fff-8fff-ffffffffffff'$$, 'rows:0'),
       (240, 'A name over 30 characters is rejected',       'M', $$update public.poker_tables set name = repeat('א', 31) where id = 'ffffffff-ffff-4fff-8fff-ffffffffffff'$$, 'error:23514'),
       (241, 'A blank name is rejected',                    'M', $$update public.poker_tables set name = '   ' where id = 'ffffffff-ffff-4fff-8fff-ffffffffffff'$$, 'error:23514'),
@@ -300,7 +304,7 @@ begin
       (281, 'C cannot change results after the end',       'C', $$update public.table_players set final_net = 0 where table_id = 'ffffffff-ffff-4fff-8fff-ffffffffffff'$$, 'rows:0'),
       (282, 'C cannot delete buy-ins after the end',       'C', $$delete from public.buy_ins where table_id = 'ffffffff-ffff-4fff-8fff-ffffffffffff'$$, 'rows:0'),
       (283, 'P cannot self-add after the end',             'P', $$insert into public.buy_ins (table_id, player_id, amount) values ('ffffffff-ffff-4fff-8fff-ffffffffffff', 'f0000000-0000-4000-8000-000000000001', 50)$$, 'deny'),
-      (284, 'C cannot reopen the game',                    'C', $$update public.poker_tables set status = 'playing' where id = 'ffffffff-ffff-4fff-8fff-ffffffffffff'$$, 'deny'),
+      (284, 'Co-manager C may reopen the game (undone)',   'C', $$with u as (update public.poker_tables set status = 'playing' where id = 'ffffffff-ffff-4fff-8fff-ffffffffffff' returning 1) select 1/(count(*) - 1) from u$$, 'error:22012'),
       (285, 'M reopens the game',                          'M', $$update public.poker_tables set status = 'playing' where id = 'ffffffff-ffff-4fff-8fff-ffffffffffff'$$, 'rows:1'),
       (286, '…ended_at is cleared',                        'M', $$select count(*) from public.poker_tables where id = 'ffffffff-ffff-4fff-8fff-ffffffffffff' and ended_at is null$$, 'count:1'),
       (287, '…and buy-ins work again',                     'M', $$insert into public.buy_ins (table_id, player_id, amount) values ('ffffffff-ffff-4fff-8fff-ffffffffffff', 'f0000000-0000-4000-8000-000000000001', 50)$$, 'ok'),
@@ -381,7 +385,7 @@ begin
       (372, 'Only 1 / 5 / 10 / 50 are allowed',               'Q', $$update public.poker_tables set rounding = 7 where id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'$$, 'error:23514'),
       (373, 'A player can''t change the rounding',            'P', $$update public.poker_tables set rounding = 1 where id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'$$, 'rows:0'),
       (374, 'Q makes P co-manager of T2',                     'Q', $$update public.table_members set is_co_manager = true where table_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' and user_id = '22222222-2222-4222-8222-222222222222'$$, 'rows:1'),
-      (375, 'A co-manager can''t change the rounding',        'P', $$update public.poker_tables set rounding = 1 where id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'$$, 'deny'),
+      (375, 'A co-manager may change the rounding (undone)',  'P', $$with u as (update public.poker_tables set rounding = 1 where id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' returning 1) select 1/(count(*) - 1) from u$$, 'error:22012'),
       (376, '…but can still change the buy-in amounts',       'P', $$update public.poker_tables set initial_buy_in = 80 where id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'$$, 'rows:1'),
       (377, 'Rounding is locked after the game ended',        'M', $$update public.poker_tables set rounding = 50 where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'$$, 'deny'),
       (378, 'Log: Q changed the rounding to 50',              'P', $$select count(*) from public.table_log where table_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' and action = 'rounding_changed' and actor_id = '44444444-4444-4444-8444-444444444444' and (details ->> 'new')::int = 50$$, 'count:1'),
@@ -532,7 +536,7 @@ begin
       (545, 'The game ended, the settling is still open',            'P', $$select count(*) from public.poker_tables where id = '88888888-8888-4888-8888-888888888888' and status = 'ended' and settled_at is null$$, 'count:1'),
       (546, '…and it counts in P''s stats right away',               'P', $$select count(*) from public.my_games where table_id = '88888888-8888-4888-8888-888888888888' and final_net = -60$$, 'count:1'),
       (547, 'M makes Q a co-manager of T8',                          'M', $$update public.table_members set is_co_manager = true where table_id = '88888888-8888-4888-8888-888888888888' and user_id = '44444444-4444-4444-8444-444444444444'$$, 'rows:1'),
-      (548, 'A co-manager can''t close the settling by hand',        'Q', $$update public.poker_tables set settled_at = now(), settled_manually = true where id = '88888888-8888-4888-8888-888888888888'$$, 'deny'),
+      (548, 'A co-manager may close the settling by hand (undone)',  'Q', $$with u as (update public.poker_tables set settled_at = now(), settled_manually = true where id = '88888888-8888-4888-8888-888888888888' returning 1) select 1/(count(*) - 1) from u$$, 'error:22012'),
       (549, 'A player can''t close it either',                       'P', $$update public.poker_tables set settled_at = now() where id = '88888888-8888-4888-8888-888888888888'$$, 'rows:0'),
       (550, 'P owes M and hasn''t paid: P sees M''s phone',          'P', $$select count(*) from public.profile_phones where user_id = '11111111-1111-4111-8111-111111111111'$$, 'count:1'),
       (551, 'P marks P → M paid',                                    'P', $$update public.settlement_transfers set paid_at = now() where table_id = '88888888-8888-4888-8888-888888888888' and from_player = '88000000-0000-4000-8000-000000000002'$$, 'rows:1'),
@@ -620,7 +624,7 @@ begin
       (641, 'A player without "player" is refused',                         'M', $$update public.poker_tables set adjust_method = 'equal', adjust_player = 'ab000000-0000-4000-8000-000000000002' where id = 'abababab-abab-4bab-8bab-abababababab'$$, 'error:23514'),
       (642, 'An unknown way is refused',                                    'M', $$update public.poker_tables set adjust_method = 'nobody', adjust_player = null where id = 'abababab-abab-4bab-8bab-abababababab'$$, 'error:23514'),
       (643, '"שחקן מסוים" before picking the player is fine',               'M', $$update public.poker_tables set adjust_method = 'player', adjust_player = null where id = 'abababab-abab-4bab-8bab-abababababab'$$, 'rows:1'),
-      (644, 'The co-manager C cannot choose',                               'C', $$update public.poker_tables set adjust_method = 'equal' where id = 'abababab-abab-4bab-8bab-abababababab'$$, 'deny'),
+      (644, 'The co-manager C may choose too (undone)',                     'C', $$with u as (update public.poker_tables set adjust_method = 'equal' where id = 'abababab-abab-4bab-8bab-abababababab' returning 1) select 1/(count(*) - 1) from u$$, 'error:22012'),
       (645, '…but C still changes other settings',                          'C', $$update public.poker_tables set initial_buy_in = 60 where id = 'abababab-abab-4bab-8bab-abababababab'$$, 'rows:1'),
       (646, 'P (not in T11) cannot choose',                                 'P', $$update public.poker_tables set adjust_method = 'equal' where id = 'abababab-abab-4bab-8bab-abababababab'$$, 'rows:0'),
       (647, 'A stranger cannot choose',                                     'S', $$update public.poker_tables set adjust_method = 'equal' where id = 'abababab-abab-4bab-8bab-abababababab'$$, 'rows:0'),
@@ -683,6 +687,38 @@ begin
       (723, 'Links never reach the change log',                             'postgres', $$select count(*) from public.table_log where details::text ilike '%bitpay%'$$, 'count:0'),
       (724, 'Only the owner writes the link (column grants)',               'M', $$select count(*) from (values (1)) v(x) where not has_column_privilege('authenticated', 'public.profile_phones', 'bit_link', 'UPDATE') or has_table_privilege('anon', 'public.profile_phones', 'SELECT')$$, 'count:0'),
       (725, 'S removes his link (the whole row)',                           'S', $$delete from public.profile_phones where user_id = '33333333-3333-4333-8333-333333333333'$$, 'rows:1'),
+
+      -- ---------------- T14 (740+): the manager leaves; the co-manager closes the night alone ----------------
+      (740, 'M opens T14 (rounding 10)',                                  'M', $$insert into public.poker_tables (id, invite_code, rounding) values ('aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae', 'code-t14', 10)$$, 'ok'),
+      (741, 'C joins T14',                                                'C', $$insert into public.table_members (table_id, invite_code) values ('aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae', 'code-t14')$$, 'ok'),
+      (742, 'P joins T14 (plain member, not seated)',                     'P', $$insert into public.table_members (table_id, invite_code) values ('aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae', 'code-t14')$$, 'ok'),
+      (743, 'M appoints C as co-manager of T14',                          'M', $$update public.table_members set is_co_manager = true where table_id = 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae' and user_id = '55555555-5555-4555-8555-555555555555'$$, 'rows:1'),
+      (744, 'M seats himself, C and a guest',                             'M', $$insert into public.table_players (id, table_id, user_id, nickname, color, seat) values ('ae000000-0000-4000-8000-000000000001', 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae', '11111111-1111-4111-8111-111111111111', null, null, 0), ('ae000000-0000-4000-8000-000000000002', 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae', '55555555-5555-4555-8555-555555555555', null, null, 1), ('ae000000-0000-4000-8000-000000000003', 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae', null, 'אורח', 3, 2)$$, 'ok'),
+      (745, 'M adds 100 for each, then loses and leaves',                 'M', $$insert into public.buy_ins (table_id, player_id, amount) select 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae', id, 100 from public.table_players where table_id = 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae'$$, 'rows:3'),
+      (746, 'C starts the game',                                          'C', $$update public.poker_tables set status = 'playing' where id = 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae'$$, 'rows:1'),
+      (747, 'C changes the rounding to 50',                               'C', $$update public.poker_tables set rounding = 50 where id = 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae'$$, 'rows:1'),
+      (748, 'C renames the table',                                        'C', $$update public.poker_tables set name = 'שישי בלי המנהל' where id = 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae'$$, 'rows:1'),
+      (749, 'C changes who adds buy-ins',                                 'C', $$update public.poker_tables set buy_in_mode = 'self_add' where id = 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae'$$, 'rows:1'),
+      (750, 'C still can''t change the invite code',                      'C', $$update public.poker_tables set invite_code = 'new-t14' where id = 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae'$$, 'deny'),
+      (751, 'C still can''t appoint co-managers',                         'C', $$update public.table_members set is_co_manager = true where table_id = 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae' and user_id = '22222222-2222-4222-8222-222222222222'$$, 'rows:0'),
+      (752, 'C types results off by +50 (−100 / +150 / 0)',               'C', $$update public.table_players set final_value = case id when 'ae000000-0000-4000-8000-000000000001' then 0 when 'ae000000-0000-4000-8000-000000000002' then 250 else 100 end where table_id = 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae'$$, 'rows:3'),
+      (753, 'C chooses who covers it: the winners',                       'C', $$update public.poker_tables set adjust_method = 'winners' where id = 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae'$$, 'rows:1'),
+      (754, 'P (plain member) can''t choose',                             'P', $$update public.poker_tables set adjust_method = 'equal' where id = 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae'$$, 'rows:0'),
+      (755, 'P (plain member) can''t close the table',                    'P', $$select 1/(count(*) - 1) from (select public.end_game('aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae', '{"ae000000-0000-4000-8000-000000000001": -100, "ae000000-0000-4000-8000-000000000002": 100, "ae000000-0000-4000-8000-000000000003": 0}', '[{"from": "ae000000-0000-4000-8000-000000000001", "to": "ae000000-0000-4000-8000-000000000002", "amount": 100}]')) x$$, 'deny'),
+      (756, '…and the table is still open',                               'C', $$select count(*) from public.poker_tables where id = 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae' and status = 'playing'$$, 'count:1'),
+      (757, 'C closes T14 with its transfer',                             'C', $$select public.end_game('aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae', '{"ae000000-0000-4000-8000-000000000001": -100, "ae000000-0000-4000-8000-000000000002": 100, "ae000000-0000-4000-8000-000000000003": 0}', '[{"from": "ae000000-0000-4000-8000-000000000001", "to": "ae000000-0000-4000-8000-000000000002", "amount": 100}]')$$, 'ok'),
+      (758, 'T14 ended and is open for settling',                         'P', $$select count(*) from public.poker_tables where id = 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae' and status = 'ended' and settled_at is null$$, 'count:1'),
+      (759, '…the transfer is stored',                                    'P', $$select count(*) from public.settlement_transfers where table_id = 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae' and amount = 100$$, 'count:1'),
+      (760, '…and the adjustment is logged',                              'P', $$select count(*) from public.table_log where table_id = 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae' and action = 'results_adjusted'$$, 'count:1'),
+      (761, 'Once ended, C can''t change the choice',                     'C', $$update public.poker_tables set adjust_method = 'equal' where id = 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae'$$, 'deny'),
+      (762, 'C reopens T14 for corrections',                              'C', $$update public.poker_tables set status = 'playing' where id = 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae'$$, 'rows:1'),
+      (763, '…the stored transfers are cleared',                          'C', $$select count(*) from public.settlement_transfers where table_id = 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae'$$, 'count:0'),
+      (764, 'C closes T14 again',                                         'C', $$select public.end_game('aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae', '{"ae000000-0000-4000-8000-000000000001": -100, "ae000000-0000-4000-8000-000000000002": 100, "ae000000-0000-4000-8000-000000000003": 0}', '[{"from": "ae000000-0000-4000-8000-000000000001", "to": "ae000000-0000-4000-8000-000000000002", "amount": 100}]')$$, 'ok'),
+      (765, 'C closes the settling by hand',                              'C', $$update public.poker_tables set settled_at = now(), settled_manually = true where id = 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae'$$, 'rows:1'),
+      (766, '…it''s settled',                                             'P', $$select count(*) from public.poker_tables where id = 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae' and settled_at is not null and settled_manually$$, 'count:1'),
+      (767, 'C still can''t delete the table',                            'C', $$delete from public.poker_tables where id = 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae'$$, 'rows:0'),
+      (768, 'P (plain member) can''t reopen it',                          'P', $$update public.poker_tables set status = 'playing' where id = 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae'$$, 'rows:0'),
+      (769, 'Nobody changes the manager',                                 'C', $$update public.poker_tables set manager_id = '55555555-5555-4555-8555-555555555555' where id = 'aeaeaeae-aeae-4eae-8eae-aeaeaeaeaeae'$$, 'deny'),
 
       -- ---------------- every table has RLS on ----------------
       (90, 'RLS is enabled on all 12 tables',          'M', $$select count(*) from pg_tables where schemaname = 'public' and tablename in ('profiles','poker_tables','table_members','table_players','buy_ins','table_log','hidden_games','cash_payments','settlement_transfers','profile_phones','managed_list_hidden','imported_games') and rowsecurity$$, 'count:12'),
