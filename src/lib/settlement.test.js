@@ -719,3 +719,14 @@ describe('the adjustment card shows real changes, rounding included (real night:
     expect(storedAdjustment(entries({ a: 175, b: -175 }), entries({ a: 180, b: -180 }), 10)).toBeNull();
   });
 });
+
+describe('whole pairs', () => {
+  it('a loser whose loss equals a winner\'s win pays him directly (same number of transfers)', () => {
+    const nets = { a: -100, b: -210, c: -120, d: -40, e: -120, win470: 470, lose470: -470, win590: 590 };
+    for (const unit of [1, 10]) {
+      const { transfers } = settle(entries(nets), { unit });
+      expect(transfers).toContainEqual({ from: 'lose470', to: 'win470', amount: 470, cash: 0 });
+      expect(transfers).toHaveLength(6);
+    }
+  });
+});

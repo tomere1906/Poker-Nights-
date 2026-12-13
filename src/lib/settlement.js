@@ -200,14 +200,17 @@ export function canWaive(row) {
 
 // The searches below work in rounding units: `min` is MIN_TRANSFER in units.
 // Plans are compared by: fewest transfers under min, then fewest transfers,
-// then the largest smallest-transfer.
+// then the most "whole pairs" (a loser whose whole loss is exactly a
+// winner's whole win pays it in one transfer, e.g. −470 pays +470 instead
+// of going through someone else), then the largest smallest-transfer.
 function better(a, b) {
   if (a.small !== b.small) return a.small < b.small;
   if (a.count !== b.count) return a.count < b.count;
+  if (a.whole !== b.whole) return a.whole > b.whole;
   return a.min > b.min;
 }
 
-const EMPTY_PLAN = { small: 0, count: 0, min: Infinity, transfers: [] };
+const EMPTY_PLAN = { small: 0, count: 0, whole: 0, min: Infinity, transfers: [] };
 
 // Exhaustive search over "settle one side of a loser/winner pair" steps.
 // Every tree-shaped settlement (the minimum-transfer kind) is reachable this
@@ -235,6 +238,7 @@ function bestPlan(balances, min, free = null) {
         const plan = {
           small: sub.small + (amount < min ? 1 : 0),
           count: sub.count + (free?.has(i * 64 + j) ? 0 : 1),
+          whole: sub.whole + (amount === -balances[i] && amount === balances[j] ? 1 : 0),
           min: Math.min(sub.min, amount),
           transfers: [[i, j, amount], ...sub.transfers],
         };
