@@ -70,6 +70,10 @@ describe('table settings', () => {
     expect(s.adjust).toEqual({ method: 'winners' });
     s = gameReducer(s, { type: 'setAdjust', adjust: { method: 'player', player: 'x' } });
     expect(s.adjust).toEqual({ method: 'player', player: 'x' });
+    expect(s.waivers).toEqual([]);
+    s = gameReducer(s, { type: 'setWaivers', waivers: [{ from: 'a', to: 'b', amount: 5 }, { from: 'a', to: 'b', amount: 50 }] });
+    expect(s.waivers).toEqual([{ from: 'a', to: 'b', amount: 5 }]);
+    expect(normalizeState({ ...s, waivers: 'junk' }).waivers).toEqual([]);
     expect(gameReducer(s, { type: 'setAdjust', adjust: { method: 'nonsense' } }).adjust).toBeNull();
     expect(gameReducer(s, { type: 'newGame' }).adjust).toBeNull();
     // Saves from before the choice existed (or with a broken one) load with none.

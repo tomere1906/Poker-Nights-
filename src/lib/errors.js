@@ -14,6 +14,7 @@ export const ERRORS = {
   resultsUnbalanced: 'לכל שחקן צריכה להיות תוצאה, והתוצאות צריכות להסתכם ל־0',
   transfersMismatch: 'ההעברות לא תואמות לתוצאות. חזור אחורה ונסה שוב',
   invalid: 'אחד הערכים לא תקין. בדוק ונסה שוב',
+  waiverLimit: 'אפשר לוותר רק על העברה קטנה (עד 19 ₪) בין שני שחקנים בשולחן',
   missing: 'השחקן או השולחן כבר לא קיימים. רענן ונסה שוב',
   importLimit: 'הגעת למגבלה של 2,000 משחקים מיובאים',
   signedOut: 'פג תוקף ההתחברות. התחבר מחדש ונסה שוב',
@@ -46,7 +47,8 @@ export function friendlyError(e, online = typeof navigator === 'undefined' ? tru
       return ERRORS.noPermission;
     case '23514':
       if (/add up to 0/i.test(text)) return ERRORS.resultsUnbalanced;
-      if (/transfers/i.test(text)) return ERRORS.transfersMismatch;
+      if (/transfers/i.test(text) && !/waive/i.test(text)) return ERRORS.transfersMismatch;
+      if (/waive/i.test(text)) return ERRORS.waiverLimit;
       return ERRORS.invalid;
     case '22P02':
     case '22003':

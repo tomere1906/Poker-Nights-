@@ -79,6 +79,11 @@ export function describeLog(entry) {
       if (d.method === 'winners') return `${who} בחר: את ההפרש מחלקים בין המנצחים לפי הרווח`;
       if (d.method === 'player') return d.name ? `${who} בחר: ${d.name} מכסה את ההפרש` : `${who} בחר ששחקן מסוים יכסה את ההפרש`;
       return `${who} ביטל את הבחירה מי מכסה את ההפרש`;
+    case 'waivers_changed': {
+      // "🤝 לוותר": the new list of waived small transfers.
+      const list = (d.waivers ?? []).map((w) => `${w.from_name ?? 'שחקן'} לא מעביר ${formatShekel(w.amount)} ל${w.to_name ?? 'שחקן'}`);
+      return list.length ? `${who} ויתר על העברה קטנה: ${list.join(', ')}` : `${who} ביטל את הוויתורים`;
+    }
     case 'results_adjusted': {
       // Each player's real change when the results didn't add up, rounding included (written when the game ended).
       // A change made by rounding alone (share 0) says so; old rows have no share.

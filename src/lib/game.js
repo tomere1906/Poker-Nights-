@@ -1,4 +1,4 @@
-import { DEFAULT_ROUNDING, cleanAdjust, cleanRounding } from './settlement.js';
+import { DEFAULT_ROUNDING, cleanAdjust, cleanRounding, cleanWaivers } from './settlement.js';
 
 // Pure game-state logic. The UI dispatches actions; nothing here touches the DOM.
 // Before the game starts the table has MAX_PLAYERS fixed seats (gaps allowed).
@@ -54,6 +54,8 @@ export const DEFAULT_SETTINGS = {
 //       [{ id, from, amount }]: the pot is split among winners, only the rest is transferred.
 // adjust: how the manager chose to cover results that don't add up (see
 //         ADJUST_METHODS in settlement.js), or null.
+// waivers: small leftover transfers waived on the settlement screen ("🤝 לוותר"),
+//          [{ from, to, amount }] (see applyWaivers in settlement.js).
 export const initialState = {
   tableOpen: false,
   settings: DEFAULT_SETTINGS,
@@ -64,6 +66,7 @@ export const initialState = {
   endMode: 'net',
   cash: [],
   adjust: null,
+  waivers: [],
 };
 
 const positiveInt = (n) => Number.isInteger(n) && n > 0;
@@ -213,7 +216,8 @@ export function normalizeState(state) {
   const settings = cleanSettings(state.settings ?? DEFAULT_SETTINGS);
   const cash = Array.isArray(state.cash) ? state.cash : [];
   const adjust = cleanAdjust(state.adjust);
-  return { ...initialState, ...state, players: merged, started, finals, endMode, tableOpen, settings, cash, adjust };
+  const waivers = cleanWaivers(state.waivers);
+  return { ...initialState, ...state, players: merged, started, finals, endMode, tableOpen, settings, cash, adjust, waivers };
 }
 
 function withoutKey(obj, key) {
@@ -336,6 +340,9 @@ export function gameReducer(state, action) {
     case 'setAdjust':
       // "הסכומים לא מתאזנים": who covers the difference (settlement screen).
       return { ...state, adjust: cleanAdjust(action.adjust) };
+    case 'setWaivers':
+      // "🤝 לוותר" / "החזר": the small transfers waived on the settlement screen.
+      return { ...state, waivers: cleanWaivers(action.waivers) };
     case 'startGame':
       return { ...state, started: true, players: compactSeats(state.players) };
     case 'moveSeat': {

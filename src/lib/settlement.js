@@ -129,9 +129,73 @@ export function roundNets(entries, unit = 1, adjust = null) {
 // A closed table: the adjustment, read back from the stored results.
 // finals: [{ id, net }] as stored. Null when nobody covered a difference
 // (rounding alone moved results).
-export function storedAdjustment(entries, finals, unit = 1) {
-  const changes = resultChanges(entries, finals, unit);
+// waived: the waivers that were applied (see applyWaivers); they aren't part
+// of covering a difference, so they're taken out of the stored results first.
+export function storedAdjustment(entries, finals, unit = 1, waived = []) {
+  const changes = resultChanges(entries, unwaive(finals, waived), unit);
   return changes.some((c) => c.share !== 0) ? { method: null, player: null, gap: countingGap(entries), changes } : null;
+}
+
+// "🤝 לוותר": a small leftover transfer (under MIN_TRANSFER, e.g. 5 ₪ after
+// covering a counting mistake) can be waived before closing. The payer's
+// result goes up by the amount and the receiver's goes down by it, so the
+// results still add up to 0. A waiver: { from, to, amount } (whole, 1..MAX_WAIVER).
+export const MAX_WAIVER = MIN_TRANSFER - 1;
+export const MAX_WAIVERS = 20;
+
+// Valid waivers only (players at the table, two different people, 1..MAX_WAIVER).
+export function cleanWaivers(waivers, ids = null) {
+  return (Array.isArray(waivers) ? waivers : [])
+    .filter(
+      (w) =>
+        w &&
+        Number.isInteger(w.amount) &&
+        w.amount >= 1 &&
+        w.amount <= MAX_WAIVER &&
+        w.from != null &&
+        w.to != null &&
+        w.from !== w.to &&
+        (!ids || (ids.has(w.from) && ids.has(w.to)))
+    )
+    .slice(0, MAX_WAIVERS)
+    .map((w) => ({ from: w.from, to: w.to, amount: w.amount }));
+}
+
+// Applies the waivers that still fit, in order: the payer still lost at least
+// the amount (and more than the cash recorded for them, so cash never ends up
+// above a loss) and the receiver still won at least the amount. Waivers that
+// no longer fit (the results changed) are skipped.
+// Returns { nets, waived } (waived: the ones applied).
+export function applyWaivers(nets, waivers, cash = []) {
+  const net = new Map(nets.map((e) => [e.id, e.net]));
+  const paid = new Map();
+  for (const c of cash) paid.set(c.from, (paid.get(c.from) ?? 0) + c.amount);
+  const waived = [];
+  for (const w of cleanWaivers(waivers, new Set(net.keys()))) {
+    const from = net.get(w.from);
+    const to = net.get(w.to);
+    if (-from < w.amount || to < w.amount) continue;
+    if (-(from + w.amount) < (paid.get(w.from) ?? 0)) continue;
+    net.set(w.from, from + w.amount);
+    net.set(w.to, to - w.amount);
+    waived.push(w);
+  }
+  return { nets: nets.map((e) => ({ id: e.id, net: net.get(e.id) })), waived };
+}
+
+// The results before the waivers (to compare stored results with typed ones).
+export function unwaive(nets, waived = []) {
+  const back = new Map();
+  for (const w of waived) {
+    back.set(w.from, (back.get(w.from) ?? 0) - w.amount);
+    back.set(w.to, (back.get(w.to) ?? 0) + w.amount);
+  }
+  return nets.map((e) => ({ id: e.id, net: e.net + (back.get(e.id) ?? 0) }));
+}
+
+// A row that can be waived: small, and paid all by transfer.
+export function canWaive(row) {
+  return row.amount >= 1 && row.amount <= MAX_WAIVER && !row.cash;
 }
 
 // The searches below work in rounding units: `min` is MIN_TRANSFER in units.
@@ -570,11 +634,16 @@ function markCash(rows, paid) {
 // preferred one, else whoever keeps the settlement simplest) and passes it on.
 // adjust: how a counting mistake is covered (see adjustNets); `adjustment` in
 // the result says whose result moved and by how much (null: nothing to cover).
-export function settle(entries, { unit = 1, cash = [], absent = [], manager = null, adjust = null } = {}) {
-  const { nets, adjustment } = adjustNets(entries, unit, adjust);
-  const bills = capCash(cleanCash(cash, new Set(nets.map((e) => e.id))), nets);
+// waivers: small transfers the managers waived ("🤝 לוותר", see applyWaivers),
+// applied after rounding; `waived` in the result lists the ones applied.
+export function settle(entries, { unit = 1, cash = [], absent = [], manager = null, adjust = null, waivers = [] } = {}) {
+  const adjusted = adjustNets(entries, unit, adjust);
+  const { adjustment } = adjusted;
+  const ids = new Set(adjusted.nets.map((e) => e.id));
+  const { nets, waived } = applyWaivers(adjusted.nets, waivers, cleanCash(cash, ids));
+  const bills = capCash(cleanCash(cash, ids), nets);
   const cashPaid = cashByPayer(bills);
-  if (bills.length === 0) return { nets, adjustment, cashPaid, transfers: planTransfers(nets, unit).map((t) => ({ ...t, cash: 0 })) };
+  if (bills.length === 0) return { nets, adjustment, waived, cashPaid, transfers: planTransfers(nets, unit).map((t) => ({ ...t, cash: 0 })) };
   const loss = new Map(nets.map((e) => [e.id, e.net]));
   const away = new Set(absent);
   const rows =
@@ -582,5 +651,5 @@ export function settle(entries, { unit = 1, cash = [], absent = [], manager = nu
     (away.size ? placeBills(nets, bills, unit, new Set()) : null) ??
     markCash(planTransfers(nets, unit), cashPaid);
   // Group by payer (biggest loser first), biggest row first.
-  return { nets, adjustment, cashPaid, transfers: rows.sort((x, y) => loss.get(x.from) - loss.get(y.from) || y.amount - x.amount) };
+  return { nets, adjustment, waived, cashPaid, transfers: rows.sort((x, y) => loss.get(x.from) - loss.get(y.from) || y.amount - x.amount) };
 }

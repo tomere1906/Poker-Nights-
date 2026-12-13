@@ -47,6 +47,9 @@ describe('describeLog: exits and table names', () => {
     expect(say('adjust_changed', { method: 'player', name: 'אסף' }, 'תומר')).toBe('תומר בחר: אסף מכסה את ההפרש');
     expect(say('adjust_changed', { method: 'player', name: null }, 'תומר')).toBe('תומר בחר ששחקן מסוים יכסה את ההפרש');
     expect(say('adjust_changed', { method: null }, 'תומר')).toBe('תומר ביטל את הבחירה מי מכסה את ההפרש');
+    const waived = say('waivers_changed', { waivers: [{ from_name: 'עידו', to_name: 'שקד', amount: 5 }] }, 'תומר').replace(/[\u2066-\u2069]/g, '').replace(/\u00a0/g, ' ');
+    expect(waived).toBe('תומר ויתר על העברה קטנה: עידו לא מעביר 5 ₪ לשקד');
+    expect(say('waivers_changed', { waivers: [] }, 'תומר')).toBe('תומר ביטל את הוויתורים');
     const text = say('results_adjusted', { gap: 50, changes: [{ name: 'אסף', amount: -30 }, { name: 'עידו', amount: -20 }] });
     expect(text).toContain('תיקון הפרש של');
     expect(text).toContain('אסף');

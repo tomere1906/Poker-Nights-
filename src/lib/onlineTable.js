@@ -7,11 +7,11 @@ import { DEFAULT_CHIP_VALUE, MAX_PLAYERS, cleanChipValue, cleanSettings, exitChi
 import { firstFreeColor, suggestedColor } from './colors.js';
 import { appUrl } from './auth.js';
 import { friendlyError } from './errors.js';
-import { cleanAdjust } from './settlement.js';
+import { cleanAdjust, cleanWaivers } from './settlement.js';
 import { MONEY_ACTIONS } from './moneyLog.js';
 
 const TABLE_COLUMNS =
-  'id, name, manager_id, status, initial_buy_in, rebuy_amounts, rounding, chip_value, buy_in_mode, end_mode, invite_code, created_at, ended_at, settled_at, settled_manually, adjust_method, adjust_player';
+  'id, name, manager_id, status, initial_buy_in, rebuy_amounts, rounding, chip_value, buy_in_mode, end_mode, invite_code, created_at, ended_at, settled_at, settled_manually, adjust_method, adjust_player, waivers';
 
 // Same limit as the database check (poker_tables_name_length).
 export const MAX_TABLE_NAME = 30;
@@ -274,6 +274,8 @@ export function toView(raw, userId) {
     buyInMode: table.buy_in_mode,
     // "הסכומים לא מתאזנים": who covers the difference (chosen by the manager).
     adjust: cleanAdjust({ method: table.adjust_method, player: table.adjust_player }),
+    // "🤝 לוותר": small leftover transfers the managers waived (see applyWaivers).
+    waivers: cleanWaivers(table.waivers),
     inviteCode: table.invite_code,
     players,
     people,
@@ -471,6 +473,11 @@ function makeActions(view) {
           .update({ adjust_method: choice?.method ?? null, adjust_player: choice?.player ?? null })
           .eq('id', tableId)
       );
+    },
+
+    // "🤝 לוותר" / "החזר": the waived small transfers (managers; checked and logged by the database).
+    async setWaivers(waivers) {
+      must(await supabase.from('poker_tables').update({ waivers: cleanWaivers(waivers) }).eq('id', tableId));
     },
 
     async setEndMode(mode) {

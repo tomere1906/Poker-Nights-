@@ -180,7 +180,7 @@ export default function OnlineTable({ tableId, userId, onHome, showToast, onCele
   const closedAdjustment = useMemo(() => {
     if (!view?.ended) return undefined;
     const typed = view.players.map((p) => ({ id: p.id, net: netOf(view, p) ?? 0 }));
-    const stored = storedAdjustment(typed, entries, view.settings.rounding);
+    const stored = storedAdjustment(typed, entries, view.settings.rounding, view.waivers);
     if (!stored) return null;
     // The manager's choice names how it was split, if it matches what was stored.
     const { method, player } = view.adjust ?? {};
@@ -287,6 +287,7 @@ export default function OnlineTable({ tableId, userId, onHome, showToast, onCele
         tableName={view.name}
         date={view.endedAt}
         adjustment={closedAdjustment}
+        waivers={view.waivers}
         notice={
           <>
             {view.settling ? (
@@ -376,6 +377,8 @@ export default function OnlineTable({ tableId, userId, onHome, showToast, onCele
         onRoundingChange={view.canManage ? (unit) => actions.setRounding(unit).catch(fail) : null}
         adjust={view.adjust}
         onAdjustChange={view.canManage ? (adjust) => actions.setAdjust(adjust).catch(fail) : null}
+        waivers={view.waivers}
+        onWaiversChange={(waivers) => actions.setWaivers(waivers).catch(fail)}
         tableName={view.name}
         onBack={() => setStep('end')}
       >
@@ -386,13 +389,16 @@ export default function OnlineTable({ tableId, userId, onHome, showToast, onCele
             try {
               // Exactly what this screen shows: the whole-shekel results and who pays whom.
               // The database checks the results add up to 0 and the transfers match them.
-              const { nets, transfers } = settle(entries, {
+              const { nets, transfers, waived } = settle(entries, {
                 unit: view.settings.rounding,
                 cash: view.cash,
                 absent,
                 manager: managerSeat,
                 adjust: view.adjust,
+                waivers: view.waivers,
               });
+              // Store only the waivers that were applied, so the closed table shows exactly them.
+              if (JSON.stringify(waived) !== JSON.stringify(view.waivers)) await actions.setWaivers(waived);
               await actions.endGame(nets, transfers);
               showToast('השולחן נסגר – התוצאות נשמרו 🎉');
             } catch (e) {

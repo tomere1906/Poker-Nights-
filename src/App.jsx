@@ -264,6 +264,8 @@ export default function App() {
           onRoundingChange={(unit) => dispatch({ type: 'setRounding', unit })}
           adjust={state.adjust}
           onAdjustChange={(adjust) => dispatch({ type: 'setAdjust', adjust })}
+          waivers={state.waivers}
+          onWaiversChange={(waivers) => dispatch({ type: 'setWaivers', waivers })}
           onBack={() => setView('end')}
         >
           <NewGameButton

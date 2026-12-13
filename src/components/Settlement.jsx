@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { adjustReady, cashParts, countingGap, needsAdjust, roundTo, settle } from '../lib/settlement.js';
+import { adjustReady, canWaive, cashParts, countingGap, needsAdjust, roundTo, settle } from '../lib/settlement.js';
 import { formatDate, formatShekel } from '../lib/format.js';
 import { renderSettlementPng, shareOrDownload } from '../lib/settlementImage.js';
 import { AdjustChoice, AdjustmentNote } from './AdjustPanel.jsx';
@@ -25,6 +25,60 @@ export function NewGameButton({ onNewGame }) {
 }
 
 const NONE = [];
+
+// "🤝 לוותר על 5 ₪" under a small row (before closing): a second tap waives it.
+function WaiveButton({ row, onWaive }) {
+  const [confirm, setConfirm] = useState(false);
+  useEffect(() => {
+    if (!confirm) return undefined;
+    const timer = setTimeout(() => setConfirm(false), 4000);
+    return () => clearTimeout(timer);
+  }, [confirm]);
+  return (
+    <div className="mt-2 flex border-t border-white/5 pt-2">
+      <button
+        type="button"
+        onClick={() => (confirm ? onWaive(row) : setConfirm(true))}
+        className={`ms-auto rounded-xl px-3 py-2 text-sm font-bold transition active:scale-95 ${
+          confirm ? 'bg-amber-400/20 text-amber-200 ring-1 ring-amber-400/40' : 'bg-slate-950/50 text-slate-300'
+        }`}
+      >
+        {confirm ? `לוותר על ${formatShekel(row.amount)}? הקש שוב` : `🤝 לוותר על ${formatShekel(row.amount)}`}
+      </button>
+    </div>
+  );
+}
+
+// The waived transfers: "איתי → שירה · 5 ₪", with "החזר" while it can still change.
+function WaiversNote({ waived, nameOf, onUndo }) {
+  return (
+    <div className="mt-3 rounded-3xl bg-slate-800/70 p-3 ring-1 ring-amber-400/20">
+      <p className="text-sm font-bold text-amber-200">🤝 ויתורים</p>
+      <p className="mb-2 text-xs text-slate-400">העברה קטנה שוויתרו עליה: לא מעבירים אותה, והתוצאות עודכנו</p>
+      <ul className="space-y-1.5">
+        {waived.map((w, i) => (
+          <li key={`${w.from}-${w.to}-${i}`} className="flex items-center gap-2 rounded-2xl bg-slate-950/40 px-3 py-2 text-sm">
+            <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 font-bold">
+              <PlayerName name={nameOf(w.from)} />
+              <span className="text-slate-500">←</span>
+              <PlayerName name={nameOf(w.to)} />
+              <span className="shrink-0 text-amber-200">· {formatShekel(w.amount)}</span>
+            </span>
+            {onUndo && (
+              <button
+                type="button"
+                onClick={() => onUndo(i)}
+                className="shrink-0 rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-bold text-slate-200 active:scale-95"
+              >
+                החזר
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 // The middle of a row: the amount and the arrow line under it.
 // - plain transfer: yellow amount, "←".
@@ -130,6 +184,10 @@ function RowFooter({ row, canMark, onTogglePaid, pay, onBit }) {
 // covers the difference and onAdjustChange(adjust) lets them choose (null:
 // read only); nothing is settled until there's a usable choice. A closed
 // table passes `adjustment` instead (what was stored, or null for none).
+// waivers: small transfers waived ("🤝 לוותר", under 20 ₪, paid all by
+// transfer); onWaiversChange(list) shows the buttons (managers, before
+// closing). On a closed table they're only listed (the stored results already
+// include them).
 export default function Settlement({
   players,
   entries,
@@ -151,6 +209,8 @@ export default function Settlement({
   adjust = null,
   onAdjustChange = null,
   adjustment: closedAdjustment,
+  waivers = NONE,
+  onWaiversChange = null,
   onBack,
   children,
 }) {
@@ -161,12 +221,14 @@ export default function Settlement({
 
   const byId = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
   const nameOf = (id) => byId.get(id)?.name ?? 'שחקן';
+  const closed = closedAdjustment !== undefined;
   const computed = useMemo(
-    () => settle(entries, { unit: rounding, cash, absent, manager, adjust }),
-    [entries, rounding, cash, absent, manager, adjust]
+    () => settle(entries, { unit: rounding, cash, absent, manager, adjust, waivers: closed ? NONE : waivers }),
+    [entries, rounding, cash, absent, manager, adjust, waivers, closed]
   );
   const { nets } = computed;
-  const closed = closedAdjustment !== undefined;
+  const waived = closed ? waivers : computed.waived;
+  const waiving = Boolean(onWaiversChange) && !closed && stored.length === 0;
   const asking = !closed && needsAdjust(entries, rounding);
   // Results that don't add up: nothing is settled until the manager chooses.
   const waiting = !closed && !adjustReady(entries, rounding, adjust);
@@ -304,6 +366,9 @@ export default function Settlement({
                   <PlayerName name={nameOf(t.to)} className="text-end font-bold" />
                 </div>
               </div>
+              {waiving && !waiting && canWaive(t) && (
+                <WaiveButton row={t} onWaive={(row) => onWaiversChange([...waived, { from: row.from, to: row.to, amount: row.amount }])} />
+              )}
               {t.id && (
                 <RowFooter
                   row={t}
@@ -316,6 +381,14 @@ export default function Settlement({
             </li>
           ))}
         </ul>
+      )}
+
+      {!waiting && waived.length > 0 && (
+        <WaiversNote
+          waived={waived}
+          nameOf={nameOf}
+          onUndo={waiving ? (i) => onWaiversChange(waived.filter((_, k) => k !== i)) : null}
+        />
       )}
 
       {!waiting && <h3 className="mt-6 mb-2 text-sm font-medium text-slate-400">תוצאות הערב</h3>}
