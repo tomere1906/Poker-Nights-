@@ -23,17 +23,17 @@ describe('waiving a small leftover transfer', () => {
     expect(transferProblems(r.nets, r.transfers)).toEqual([]);
   });
 
-  it('only small whole amounts can be waived (under 20 ₪)', () => {
-    expect(MAX_WAIVER).toBe(19);
+  it('only small whole amounts can be waived (up to 20 ₪)', () => {
+    expect(MAX_WAIVER).toBe(20);
     expect(cleanWaivers([
       { from: 'a', to: 'b', amount: 5 },
-      { from: 'a', to: 'b', amount: 19 },
       { from: 'a', to: 'b', amount: 20 },
+      { from: 'a', to: 'b', amount: 21 },
       { from: 'a', to: 'b', amount: 0 },
       { from: 'a', to: 'b', amount: 2.5 },
       { from: 'a', to: 'a', amount: 5 },
       null,
-    ])).toEqual([{ from: 'a', to: 'b', amount: 5 }, { from: 'a', to: 'b', amount: 19 }]);
+    ])).toEqual([{ from: 'a', to: 'b', amount: 5 }, { from: 'a', to: 'b', amount: 20 }]);
     expect(cleanWaivers('nonsense')).toEqual([]);
   });
 
@@ -71,8 +71,8 @@ describe('waiving a small leftover transfer', () => {
 
   it('only small rows paid by transfer offer it', () => {
     expect(canWaive({ amount: 5, cash: 0 })).toBe(true);
-    expect(canWaive({ amount: 19, cash: 0 })).toBe(true);
-    expect(canWaive({ amount: 20, cash: 0 })).toBe(false);
+    expect(canWaive({ amount: 20, cash: 0 })).toBe(true);
+    expect(canWaive({ amount: 21, cash: 0 })).toBe(false);
     expect(canWaive({ amount: 10, cash: 10 })).toBe(false);
   });
 });

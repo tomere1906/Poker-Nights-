@@ -19,7 +19,7 @@
 --         T12 (670+): the adjustment log shows each player's real change, rounding included
 --         T13 (700+): personal Bit links: same private table and privacy rules as the phone for Bit
 --         T14 (740+): the manager leaves; the co-manager closes the night alone (choice, rounding, close, reopen, settling)
---         T15 (780+): waiving a small leftover transfer (under 20 ₪): managers only, checked, logged, locked once ended
+--         T15 (780+): waiving a small leftover transfer (up to 20 ₪): managers only, checked, logged, locked once ended
 -- Each case runs as a real Data API role (authenticated/anon) with that user's JWT.
 -- 'postgres' cases simulate the system itself (e.g. Supabase Auth updating auth.users).
 --
@@ -733,7 +733,7 @@ begin
       (788, 'A new table can''t start with waivers',                      'Q', $$insert into public.poker_tables (invite_code, waivers) values ('code-t15b', '[{"from": "af000000-0000-4000-8000-000000000001", "to": "af000000-0000-4000-8000-000000000002", "amount": 5}]')$$, 'error:23514'),
       (789, 'P (plain member) can''t waive',                              'P', $$update public.poker_tables set waivers = '[{"from": "af000000-0000-4000-8000-000000000001", "to": "af000000-0000-4000-8000-000000000002", "amount": 5}]' where id = 'afafafaf-afaf-4faf-8faf-afafafafafaf'$$, 'rows:0'),
       (790, 'A stranger can''t waive',                                    'S', $$update public.poker_tables set waivers = '[{"from": "af000000-0000-4000-8000-000000000001", "to": "af000000-0000-4000-8000-000000000002", "amount": 5}]' where id = 'afafafaf-afaf-4faf-8faf-afafafafafaf'$$, 'rows:0'),
-      (791, 'No waiving 20 ₪ (only under 20)',                            'C', $$update public.poker_tables set waivers = '[{"from": "af000000-0000-4000-8000-000000000001", "to": "af000000-0000-4000-8000-000000000002", "amount": 20}]' where id = 'afafafaf-afaf-4faf-8faf-afafafafafaf'$$, 'error:23514'),
+      (791, 'No waiving 21 ₪ (only up to 20)',                            'C', $$update public.poker_tables set waivers = '[{"from": "af000000-0000-4000-8000-000000000001", "to": "af000000-0000-4000-8000-000000000002", "amount": 21}]' where id = 'afafafaf-afaf-4faf-8faf-afafafafafaf'$$, 'error:23514'),
       (792, 'No waiving 0',                                               'C', $$update public.poker_tables set waivers = '[{"from": "af000000-0000-4000-8000-000000000001", "to": "af000000-0000-4000-8000-000000000002", "amount": 0}]' where id = 'afafafaf-afaf-4faf-8faf-afafafafafaf'$$, 'error:23514'),
       (793, 'No fractions (5.5)',                                         'C', $$update public.poker_tables set waivers = '[{"from": "af000000-0000-4000-8000-000000000001", "to": "af000000-0000-4000-8000-000000000002", "amount": 5.5}]' where id = 'afafafaf-afaf-4faf-8faf-afafafafafaf'$$, 'error:23514'),
       (794, 'No seat of another table',                                   'C', $$update public.poker_tables set waivers = '[{"from": "af000000-0000-4000-8000-000000000001", "to": "a0000000-0000-4000-8000-000000000002", "amount": 5}]' where id = 'afafafaf-afaf-4faf-8faf-afafafafafaf'$$, 'error:23514'),
@@ -751,6 +751,7 @@ begin
       (806, '…the waiver is kept',                                        'M', $$select count(*) from public.poker_tables where id = 'afafafaf-afaf-4faf-8faf-afafafafafaf' and jsonb_array_length(waivers) = 1$$, 'count:1'),
       (807, 'M takes the waiver back',                                    'M', $$update public.poker_tables set waivers = '[]' where id = 'afafafaf-afaf-4faf-8faf-afafafafafaf'$$, 'rows:1'),
       (808, '…logged too',                                                'P', $$select count(*) from public.table_log where table_id = 'afafafaf-afaf-4faf-8faf-afafafafafaf' and action = 'waivers_changed'$$, 'count:2'),
+      (809, 'Waiving exactly 20 ₪ is allowed (undone)',                   'C', $$with u as (update public.poker_tables set waivers = '[{"from": "af000000-0000-4000-8000-000000000001", "to": "af000000-0000-4000-8000-000000000003", "amount": 20}]' where id = 'afafafaf-afaf-4faf-8faf-afafafafafaf' returning 1) select 1/(count(*) - 1) from u$$, 'error:22012'),
 
       -- ---------------- every table has RLS on ----------------
       (90, 'RLS is enabled on all 12 tables',          'M', $$select count(*) from pg_tables where schemaname = 'public' and tablename in ('profiles','poker_tables','table_members','table_players','buy_ins','table_log','hidden_games','cash_payments','settlement_transfers','profile_phones','managed_list_hidden','imported_games') and rowsecurity$$, 'count:12'),

@@ -36,7 +36,7 @@ describe('friendlyError', () => {
   it('the database\'s own checks', () => {
     expect(say(pg('23514', 'Every player needs a final result, and the results must add up to 0'))).toBe(ERRORS.resultsUnbalanced);
     expect(say(pg('23514', "The transfers don't match the results"))).toBe(ERRORS.transfersMismatch);
-    expect(say(pg('23514', 'A waiver must be a small transfer (1-19) between two players of this table'))).toBe(ERRORS.waiverLimit);
+    expect(say(pg('23514', 'A waiver must be a small transfer (1-20) between two players of this table'))).toBe(ERRORS.waiverLimit);
     expect(say(pg('23514', 'new row for relation "profiles" violates check constraint "profiles_name_length"'))).toBe(ERRORS.invalid);
     expect(say(pg('23514', 'The chosen player is not at this table'))).toBe(ERRORS.invalid);
     expect(say(pg('23503', 'insert or update on table "buy_ins" violates foreign key constraint'))).toBe(ERRORS.missing);

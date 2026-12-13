@@ -136,11 +136,11 @@ export function storedAdjustment(entries, finals, unit = 1, waived = []) {
   return changes.some((c) => c.share !== 0) ? { method: null, player: null, gap: countingGap(entries), changes } : null;
 }
 
-// "🤝 לוותר": a small leftover transfer (under MIN_TRANSFER, e.g. 5 ₪ after
+// "🤝 לוותר": a small leftover transfer (up to MIN_TRANSFER, 20 ₪, e.g. 5 ₪ after
 // covering a counting mistake) can be waived before closing. The payer's
 // result goes up by the amount and the receiver's goes down by it, so the
 // results still add up to 0. A waiver: { from, to, amount } (whole, 1..MAX_WAIVER).
-export const MAX_WAIVER = MIN_TRANSFER - 1;
+export const MAX_WAIVER = MIN_TRANSFER;
 export const MAX_WAIVERS = 20;
 
 // Valid waivers only (players at the table, two different people, 1..MAX_WAIVER).
