@@ -18,6 +18,7 @@ import ProfileScreen from './components/ProfileScreen.jsx';
 import JoinScreen from './components/JoinScreen.jsx';
 import StatsScreen from './components/StatsScreen.jsx';
 import LocalSettingsSheet from './components/LocalSettingsSheet.jsx';
+import SaveToStats from './components/SaveToStats.jsx';
 import { GuideHelpButton } from './components/GuideHub.jsx';
 import { CardsIcon } from './components/Icons.jsx';
 import { friendlyError } from './lib/errors.js';
@@ -268,6 +269,16 @@ export default function App() {
           onWaiversChange={(waivers) => dispatch({ type: 'setWaivers', waivers })}
           onBack={() => setView('end')}
         >
+          {auth.session && (
+            <SaveToStats
+              state={state}
+              userId={auth.session.user.id}
+              savedId={state.savedTableId}
+              onSaved={(tableId) => dispatch({ type: 'markSaved', tableId })}
+              onOpen={openOnline}
+              showToast={showToast}
+            />
+          )}
           <NewGameButton
             onNewGame={() => {
               dispatch({ type: 'newGame' });

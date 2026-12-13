@@ -56,6 +56,8 @@ export const DEFAULT_SETTINGS = {
 //         ADJUST_METHODS in settlement.js), or null.
 // waivers: small leftover transfers waived on the settlement screen ("🤝 לוותר"),
 //          [{ from, to, amount }] (see applyWaivers in settlement.js).
+// savedTableId: "📊 שמור בסטטיסטיקה שלי" already saved this game as that
+//               online table (so it isn't saved twice), or null.
 export const initialState = {
   tableOpen: false,
   settings: DEFAULT_SETTINGS,
@@ -67,6 +69,7 @@ export const initialState = {
   cash: [],
   adjust: null,
   waivers: [],
+  savedTableId: null,
 };
 
 const positiveInt = (n) => Number.isInteger(n) && n > 0;
@@ -217,7 +220,8 @@ export function normalizeState(state) {
   const cash = Array.isArray(state.cash) ? state.cash : [];
   const adjust = cleanAdjust(state.adjust);
   const waivers = cleanWaivers(state.waivers);
-  return { ...initialState, ...state, players: merged, started, finals, endMode, tableOpen, settings, cash, adjust, waivers };
+  const savedTableId = typeof state.savedTableId === 'string' ? state.savedTableId : null;
+  return { ...initialState, ...state, players: merged, started, finals, endMode, tableOpen, settings, cash, adjust, waivers, savedTableId };
 }
 
 function withoutKey(obj, key) {
@@ -340,6 +344,9 @@ export function gameReducer(state, action) {
     case 'setAdjust':
       // "הסכומים לא מתאזנים": who covers the difference (settlement screen).
       return { ...state, adjust: cleanAdjust(action.adjust) };
+    case 'markSaved':
+      // The game was saved to the user's stats as this online table.
+      return { ...state, savedTableId: action.tableId ?? null };
     case 'setWaivers':
       // "🤝 לוותר" / "החזר": the small transfers waived on the settlement screen.
       return { ...state, waivers: cleanWaivers(action.waivers) };

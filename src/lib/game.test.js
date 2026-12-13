@@ -74,6 +74,11 @@ describe('table settings', () => {
     s = gameReducer(s, { type: 'setWaivers', waivers: [{ from: 'a', to: 'b', amount: 5 }, { from: 'a', to: 'b', amount: 50 }] });
     expect(s.waivers).toEqual([{ from: 'a', to: 'b', amount: 5 }]);
     expect(normalizeState({ ...s, waivers: 'junk' }).waivers).toEqual([]);
+    expect(s.savedTableId).toBeNull();
+    const saved = gameReducer(s, { type: 'markSaved', tableId: 't1' });
+    expect(saved.savedTableId).toBe('t1');
+    expect(normalizeState({ ...saved, savedTableId: 5 }).savedTableId).toBeNull();
+    expect(gameReducer(saved, { type: 'newGame' }).savedTableId).toBeNull();
     expect(gameReducer(s, { type: 'setAdjust', adjust: { method: 'nonsense' } }).adjust).toBeNull();
     expect(gameReducer(s, { type: 'newGame' }).adjust).toBeNull();
     // Saves from before the choice existed (or with a broken one) load with none.
