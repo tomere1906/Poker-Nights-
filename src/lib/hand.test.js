@@ -107,4 +107,19 @@ describe('hand recording', () => {
     expect(isCard('Xs')).toBe(false);
     expect([...usedCards([{ t: 'mine', cards: ['As', 'Kd'] }, { t: 'board', cards: ['2c', '3c', '4c'] }])]).toEqual(['As', 'Kd', '2c', '3c', '4c']);
   });
+
+  it('the dealer (and the blinds) can be players who weren\'t in the hand', () => {
+    // 5 at the table, the dealer and the small blind sat it out.
+    const five = [...players, { id: 'e', name: 'שירה' }];
+    const s = handState({ blinds: { sb: 50, bb: 100 }, players: five, inHand: ['c', 'd', 'e'], dealer: 'a', me: 'd' }, [{ t: 'mine', cards: ['9s', '9d'] }]);
+    expect(s.pot).toBe(150); // the small blind's 50 stays in the pot
+    expect(s.toAct).toBe('d'); // after the big blind (c)
+    expect(s.live).toEqual(['c', 'd', 'e']);
+  });
+
+  it('knows how much I have left when I gave my stack', () => {
+    const s = handState({ ...setup, myStack: 1000 }, [{ t: 'mine', cards: ['As', 'Kd'] }, act('d', 'raise', 300), act('a', 'fold'), act('b', 'call')]);
+    expect(s.myLeft).toBe(700);
+    expect(handState(setup, []).myLeft).toBeNull();
+  });
 });

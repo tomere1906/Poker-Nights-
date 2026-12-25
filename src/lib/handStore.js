@@ -39,6 +39,23 @@ export function deleteHand(tableKey, id) {
   writeAll(all);
 }
 
+// Which player I was last time (by name: local tables have no accounts).
+const ME_KEY = 'poker-nights-hand-me';
+export function lastMeName() {
+  try {
+    return localStorage.getItem(ME_KEY);
+  } catch {
+    return null;
+  }
+}
+export function rememberMeName(name) {
+  try {
+    if (name) localStorage.setItem(ME_KEY, name);
+  } catch {
+    // ignore
+  }
+}
+
 // The blinds used last time (the next hand starts with them).
 export function lastBlinds() {
   try {

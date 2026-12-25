@@ -5,7 +5,10 @@
 // events, so "חזור צעד" is just dropping the last event.
 //
 //   setup:  { blinds: { sb, bb }, players: [{ id, name, color }] in seat order
-//           (clockwise), dealer: id, me: id | null }
+//           (clockwise, everyone at the table), inHand: [ids] who played the
+//           hand (the others are out from the start, but still post a blind),
+//           dealer: id (anyone at the table), me: id | null,
+//           myStack: my chips at the start of the hand, or null }
 //   events: { t: 'mine', cards: ['As','Kd'] }            my two cards
 //           { t: 'act', player, kind, to?, covers? }     an action
 //              kind: fold | check | call | bet | raise | allin
@@ -58,7 +61,7 @@ export function handState(setup, events) {
   const ids = setup.players.map((p) => p.id);
   const pos = positions(setup);
   const total = Object.fromEntries(ids.map((id) => [id, 0]));
-  const folded = new Set();
+  const folded = new Set(setup.inHand ? ids.filter((id) => !setup.inHand.includes(id)) : []);
   const allIn = new Set();
   const board = [];
   const shown = {};
@@ -155,6 +158,8 @@ export function handState(setup, events) {
     currentBet,
     toAct,
     toCall: toAct ? currentBet - (committed[toAct] ?? 0) : 0,
+    // My chips still behind (when I gave my stack), else null.
+    myLeft: setup.me && setup.myStack > 0 ? Math.max(0, setup.myStack - total[setup.me]) : null,
     live: stillIn,
     handOver,
     nextBoard, // how many board cards to pick next (0 = none)

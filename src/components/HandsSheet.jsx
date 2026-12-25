@@ -3,7 +3,7 @@ import BottomSheet from './BottomSheet.jsx';
 import HandRecorder from './HandRecorder.jsx';
 import { PlayingCard } from './CardPicker.jsx';
 import { handState, handStory } from '../lib/hand.js';
-import { deleteHand, loadHands, saveHand } from '../lib/handStore.js';
+import { deleteHand, lastMeName, loadHands, saveHand } from '../lib/handStore.js';
 import { formatTime } from '../lib/format.js';
 
 // "🃏 יומן ידיים" of this table (prototype: kept on this phone only).
@@ -19,7 +19,7 @@ export default function HandsSheet({ tableKey, players, meId, onClose, showToast
     return (
       <HandRecorder
         players={players}
-        meId={meId}
+        meId={meId ?? players.find((p) => p.name === lastMeName())?.id ?? null}
         hand={recording === 'new' ? null : recording}
         onClose={() => setRecording(null)}
         onSave={(hand) => {

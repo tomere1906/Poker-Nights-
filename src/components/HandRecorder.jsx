@@ -3,7 +3,7 @@ import Avatar from './Avatar.jsx';
 import PlayerName from './PlayerName.jsx';
 import CardPicker, { PlayingCard } from './CardPicker.jsx';
 import { STREET_NAMES, actionProblem, handState, handStory, legalActions, nextStep, usedCards } from '../lib/hand.js';
-import { lastBlinds, rememberBlinds } from '../lib/handStore.js';
+import { lastBlinds, rememberBlinds, rememberMeName } from '../lib/handStore.js';
 
 const ACTION_LABELS = { fold: 'פולד', check: 'צ׳ק', call: 'קול', bet: 'הימור', raise: 'רייז', allin: 'אול־אין' };
 const ACTION_STYLES = {
@@ -36,8 +36,9 @@ function HandSetup({ players, meId, onStart, onClose }) {
   const [inHand, setInHand] = useState(() => players.map((p) => p.id));
   const [dealer, setDealer] = useState(null);
   const [me, setMe] = useState(meId);
+  const [stack, setStack] = useState('');
   const chosen = players.filter((p) => inHand.includes(p.id));
-  const ready = chosen.length >= 2 && dealer && inHand.includes(dealer) && blinds.sb > 0 && blinds.bb >= blinds.sb;
+  const ready = chosen.length >= 2 && dealer && blinds.sb > 0 && blinds.bb >= blinds.sb;
 
   const toggle = (id) => setInHand((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
   const amount = (key) => (
@@ -73,9 +74,10 @@ function HandSetup({ players, meId, onStart, onClose }) {
         </div>
       </section>
       <section>
-        <p className="mb-2 font-bold">מי הדילר? 🔘</p>
+        <p className="font-bold">מי הדילר? 🔘</p>
+        <p className="mb-2 text-xs text-slate-500">גם אם הוא לא היה ביד: לפיו יודעים מי מדבר ראשון</p>
         <div className="flex flex-wrap gap-2">
-          {chosen.map((p) => (
+          {players.map((p) => (
             <Chip key={p.id} active={dealer === p.id} onClick={() => setDealer(p.id)}>
               <PlayerName name={p.name} />
             </Chip>
@@ -95,12 +97,28 @@ function HandSetup({ players, meId, onStart, onClose }) {
           </Chip>
         </div>
       </section>
+      {me && inHand.includes(me) && (
+        <section>
+          <p className="font-bold">הסטאק שלי בתחילת היד</p>
+          <p className="mb-2 text-xs text-slate-500">לא חובה. עם זה סכום האול־אין מתמלא לבד</p>
+          <input
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            value={stack}
+            onChange={(e) => setStack(e.target.value.replace(/\D/g, ''))}
+            className="w-full rounded-2xl bg-slate-800 px-4 py-3 text-center text-lg font-bold outline-none ring-1 ring-white/10 focus:ring-amber-300/60"
+          />
+        </section>
+      )}
       <button
         type="button"
         disabled={!ready}
         onClick={() => {
           rememberBlinds(blinds);
-          onStart({ blinds, players: chosen, dealer, me: me && inHand.includes(me) ? me : null });
+          const mine = me && inHand.includes(me) ? me : null;
+          if (mine) rememberMeName(players.find((p) => p.id === mine)?.name);
+          onStart({ blinds, players, inHand: chosen.map((p) => p.id), dealer, me: mine, myStack: mine ? Number(stack) || null : null });
         }}
         className="w-full rounded-2xl bg-emerald-400 py-4 text-lg font-extrabold text-slate-900 transition active:scale-[0.98] disabled:opacity-40"
       >
@@ -114,8 +132,10 @@ function HandSetup({ players, meId, onStart, onClose }) {
 }
 
 // An amount for bet / raise / all-in, with quick buttons.
-function AmountPad({ kind, state, onConfirm, onCancel, askCovers }) {
-  const [value, setValue] = useState('');
+function AmountPad({ kind, state, onConfirm, onCancel, askCovers, me }) {
+  // What I can put in at most this street (when my stack is known).
+  const myMax = me && state.myLeft !== null ? (state.committed[me] ?? 0) + state.myLeft : null;
+  const [value, setValue] = useState(kind === 'allin' && state.toAct === me && myMax ? String(myMax) : '');
   const [covers, setCovers] = useState(null);
   const to = Number(value) || 0;
   const base = Math.max(state.currentBet, 1);
@@ -161,7 +181,11 @@ function AmountPad({ kind, state, onConfirm, onCancel, askCovers }) {
               key={label}
               type="button"
               aria-pressed={covers === v}
-              onClick={() => setCovers(covers === v ? null : v)}
+              onClick={() => {
+                setCovers(covers === v ? null : v);
+                // Their all-in covers me: what matters is what I have.
+                if (v && covers !== v && myMax) setValue(String(myMax));
+              }}
               className={`flex-1 rounded-xl py-2 text-sm font-bold ${covers === v ? 'bg-rose-400 text-slate-900' : 'bg-slate-950/60 text-slate-200'}`}
             >
               {label}
@@ -267,6 +291,7 @@ export default function HandRecorder({ players, meId, hand: existing = null, onS
                     kind={pad}
                     state={state}
                     askCovers={pad === 'allin' && setup.me && state.toAct !== setup.me && state.live.includes(setup.me)}
+                    me={setup.me}
                     onCancel={() => setPad(null)}
                     onConfirm={(to, covers) => add({ t: 'act', player: state.toAct, kind: pad, to, ...(covers !== undefined ? { covers } : {}) })}
                   />
