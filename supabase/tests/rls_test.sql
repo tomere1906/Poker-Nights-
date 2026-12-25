@@ -877,7 +877,7 @@ begin
       (968, '…its secret goes with it',                                      'P', $$select count(*) from public.hand_secrets where hand_id = 'a5100000-0000-4000-8000-000000000001'$$, 'count:0'),
 
       -- ---------------- every table has RLS on ----------------
-      (90, 'RLS is enabled on all 16 tables',          'M', $$select count(*) from pg_tables where schemaname = 'public' and tablename in ('profiles','poker_tables','table_members','table_players','buy_ins','table_log','hidden_games','cash_payments','settlement_transfers','profile_phones','managed_list_hidden','imported_games','guest_claims','push_subscriptions','hand_logs','hand_secrets') and rowsecurity$, 'count:16'),
+      (90, 'RLS is enabled on all 16 tables',          'M', $$select count(*) from pg_tables where schemaname = 'public' and tablename in ('profiles','poker_tables','table_members','table_players','buy_ins','table_log','hidden_games','cash_payments','settlement_transfers','profile_phones','managed_list_hidden','imported_games','guest_claims','push_subscriptions','hand_logs','hand_secrets') and rowsecurity$$, 'count:16'),
       (91, 'Realtime publishes only table_log',        'M', $$select count(*) from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename <> 'table_log'$$, 'count:0'),
       (92, '…and table_log is published',              'M', $$select count(*) from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'table_log'$$, 'count:1')
     ) as t(i, name, who, sql, expect)
