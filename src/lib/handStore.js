@@ -1,6 +1,7 @@
 // "🃏 יומן ידיים": a local table's hands are kept on this phone (localStorage,
 // per table key); an online table's hands are kept online (below).
 import { supabase } from './supabase.js';
+import { withoutCards } from './hand.js';
 
 const KEY = 'poker-nights-hands';
 const BLINDS_KEY = 'poker-nights-blinds';
@@ -90,30 +91,49 @@ function must({ data, error }) {
   return data;
 }
 
-// The hands I can see at this table, newest first.
+// The hands I can see at this table, newest first. My own hands shared
+// "without the cards" come back whole: their full steps are in hand_secrets,
+// which only I can read.
 export async function loadHandsOnline(tableId) {
   const rows = must(
     await supabase
       .from('hand_logs')
-      .select('id, created_by, setup, events, visibility, shared_with, created_at')
+      .select('id, created_by, setup, events, visibility, shared_with, cards_hidden, created_at')
       .eq('table_id', tableId)
       .order('created_at', { ascending: false })
   );
+  const hidden = rows.filter((r) => r.cards_hidden).map((r) => r.id);
+  const secrets = new Map();
+  if (hidden.length) {
+    for (const x of must(await supabase.from('hand_secrets').select('hand_id, events').in('hand_id', hidden))) secrets.set(x.hand_id, x.events);
+  }
   return rows.map((r) => ({
     id: r.id,
     at: Date.parse(r.created_at),
     setup: r.setup,
-    events: r.events,
+    events: secrets.get(r.id) ?? r.events,
     visibility: r.visibility,
     sharedWith: r.shared_with,
+    cardsHidden: r.cards_hidden,
     authorId: r.created_by,
   }));
 }
 
+async function keepSecret(id, events) {
+  const updated = must(await supabase.from('hand_secrets').update({ events }).eq('hand_id', id).select('hand_id'));
+  if (!updated.length) must(await supabase.from('hand_secrets').insert({ hand_id: id, events }));
+}
+
 // A new hand is added, one loaded from the table is updated. Returns its id.
+// A hand shared without the cards keeps them only in its secret.
 export async function saveHandOnline(tableId, hand) {
   if (UUID.test(hand.id)) {
-    must(await supabase.from('hand_logs').update({ setup: hand.setup, events: hand.events }).eq('id', hand.id));
+    if (hand.cardsHidden) {
+      await keepSecret(hand.id, hand.events);
+      must(await supabase.from('hand_logs').update({ setup: hand.setup, events: withoutCards(hand.events) }).eq('id', hand.id));
+    } else {
+      must(await supabase.from('hand_logs').update({ setup: hand.setup, events: hand.events }).eq('id', hand.id));
+    }
     return hand.id;
   }
   const row = must(
@@ -122,6 +142,8 @@ export async function saveHandOnline(tableId, hand) {
   return row.id;
 }
 
+// Who sees it: 'private' / 'table' / 'person' (sharedWith) / 'hand' (the
+// players who were in it).
 export async function shareHandOnline(id, visibility, sharedWith = null) {
   must(
     await supabase
@@ -129,6 +151,18 @@ export async function shareHandOnline(id, visibility, sharedWith = null) {
       .update({ visibility, shared_with: visibility === 'person' ? sharedWith : null })
       .eq('id', id)
   );
+}
+
+// "🙈 בלי הקלפים": the secret is written before the cards leave the shared
+// row, and the cards come back before the secret is dropped, so they're never lost.
+export async function setCardsHiddenOnline(hand, hidden) {
+  if (hidden) {
+    await keepSecret(hand.id, hand.events);
+    must(await supabase.from('hand_logs').update({ events: withoutCards(hand.events), cards_hidden: true }).eq('id', hand.id));
+  } else {
+    must(await supabase.from('hand_logs').update({ events: hand.events, cards_hidden: false }).eq('id', hand.id));
+    must(await supabase.from('hand_secrets').delete().eq('hand_id', hand.id));
+  }
 }
 
 export async function deleteHandOnline(id) {

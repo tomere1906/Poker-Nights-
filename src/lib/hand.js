@@ -70,6 +70,7 @@ export function handState(setup, events) {
   const shown = {};
   let mine = null;
   let winners = null;
+  let mineHidden = false;
   let runs = null;
   const runBoards = [];
   const runWinners = [];
@@ -102,7 +103,10 @@ export function handState(setup, events) {
   startStreet('preflop');
 
   for (const e of events) {
-    if (e.t === 'mine') mine = e.cards;
+    if (e.t === 'mine') {
+      mine = e.cards ?? null;
+      mineHidden = Boolean(e.hidden);
+    }
     else if (e.t === 'shown') shown[e.player] = e.cards;
     else if (e.t === 'runs') runs = e.count;
     else if (e.t === 'won' && e.run != null) runWinners[e.run] = e.winners;
@@ -164,6 +168,7 @@ export function handState(setup, events) {
     board,
     mine,
     shown,
+    mineHidden, // shared without the cards: mine are face down
     winners,
     folded,
     allIn,
@@ -234,9 +239,12 @@ export function actionProblem(state, action) {
 // Cards in a Hebrew sentence: kept left-to-right as a group ("A♠ K♦").
 const cardsText = (cards) => '\u2066' + cards.map(cardLabel).join(' ') + '\u2069';
 
-export function handStory(setup, events) {
+// mine: false when someone else reads it (a shared hand): the author is named.
+export function handStory(setup, events, { mine = true } = {}) {
   const s = handState(setup, events);
-  const name = (id) => (id === setup.me ? 'אני' : setup.players.find((p) => p.id === id)?.name ?? 'שחקן');
+  const me = mine ? setup.me : null;
+  const name = (id) => (id === me ? 'אני' : setup.players.find((p) => p.id === id)?.name ?? 'שחקן');
+  const myCards = me || !setup.me ? 'הקלפים שלי' : `הקלפים של ${name(setup.me)}`;
   const say = (e) => {
     const who = name(e.player);
     if (e.kind === 'fold') return `${who} פולד`;
@@ -250,7 +258,8 @@ export function handStory(setup, events) {
   const out = [];
   const dealer = name(setup.dealer);
   out.push(`בליינדים ${setup.blinds.sb}/${setup.blinds.bb} · דילר: ${dealer}`);
-  if (s.mine) out.push(`הקלפים שלי: ${cardsText(s.mine)}`);
+  if (s.mine) out.push(`${myCards}: ${cardsText(s.mine)}`);
+  else if (s.mineHidden) out.push(`${myCards}: מוסתרים 🙈`);
   const boards = { flop: s.board.slice(0, 3), turn: s.board.slice(3, 4), river: s.board.slice(4, 5) };
   for (const st of STREETS) {
     const cards = st === 'preflop' || !boards[st].length ? '' : cardsText(boards[st]);
@@ -264,10 +273,10 @@ export function handStory(setup, events) {
     out.push(`רצנו ${s.runs} פעמים (${share} כל ריצה)`);
     s.runBoards.forEach((cards, k) => {
       const who = s.runWinners[k];
-      out.push(`ריצה ${k + 1}${cards ? ` (${cardsText(cards)})` : ''}${who?.length ? `: ${winText(who, share, name, setup.me)}` : ''}`);
+      out.push(`ריצה ${k + 1}${cards ? ` (${cardsText(cards)})` : ''}${who?.length ? `: ${winText(who, share, name, me)}` : ''}`);
     });
   } else if (s.winners?.length) {
-    out.push(`🏆 ${winText(s.winners, s.pot, name, setup.me)}`);
+    out.push(`🏆 ${winText(s.winners, s.pot, name, me)}`);
   }
   return out;
 }
@@ -279,4 +288,10 @@ export function winText(winners, pot, name, me) {
   const names = [...winners.filter((id) => id !== me).map(name), ...(withMe ? ['אני'] : [])];
   const list = names.slice(0, -1).join(', ') + ' ו' + names[names.length - 1];
   return `${list} ${withMe ? 'חילקנו' : 'חילקו'} קופה של ${pot} · ${Math.floor(pot / winners.length)} לכל אחד`;
+}
+
+// The steps to share "without the cards": my cards become face down, and the
+// cards I knew of others are left out. The full steps stay with the author.
+export function withoutCards(events) {
+  return events.filter((e) => e.t !== 'shown').map((e) => (e.t === 'mine' ? { t: 'mine', hidden: true } : e));
 }

@@ -177,3 +177,20 @@ describe('known cards', () => {
     expect(nextStep(setup, ev)).toBe('act');
   });
 });
+
+describe('sharing without the cards', () => {
+  it('drops every card, keeps the actions, and names the author for others', async () => {
+    const { withoutCards } = await import('./hand.js');
+    const ev = [{ t: 'mine', cards: ['As', 'Kd'] }, { t: 'shown', player: 'd', cards: ['7c', '7h'] }, act('d', 'fold'), act('a', 'fold'), act('b', 'call'), act('c', 'check')];
+    const hidden = withoutCards(ev);
+    expect(JSON.stringify(hidden)).not.toMatch(/As|Kd|7c|7h/);
+    expect(hidden.filter((e) => e.t === 'act')).toHaveLength(4);
+    const s = handState(setup, hidden);
+    expect(s.mine).toBeNull();
+    expect(s.mineHidden).toBe(true);
+    expect(nextStep(setup, hidden)).toBe('board');
+    const story = handStory(setup, hidden, { mine: false }).join('\n');
+    expect(story).toContain('הקלפים של נועה: מוסתרים');
+    expect(story).not.toContain('אני');
+  });
+});

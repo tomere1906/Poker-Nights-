@@ -12,6 +12,7 @@ import {
   loadHandsOnline,
   saveHand,
   saveHandOnline,
+  setCardsHiddenOnline,
   shareHandOnline,
 } from '../lib/handStore.js';
 import { formatTime } from '../lib/format.js';
@@ -20,25 +21,26 @@ import { friendlyError } from '../lib/errors.js';
 const SHARING = [
   { id: 'private', label: '🔒 רק אני' },
   { id: 'table', label: '👥 השולחן' },
+  { id: 'hand', label: '🎯 מי שהיה ביד' },
   { id: 'person', label: '👤 אדם אחד' },
 ];
 
 // Who sees a hand (online, the author only): only me / the table / one person.
 // people: [{ userId, name }] at the table, me excluded.
-function ShareRow({ hand, people, onShare }) {
+function ShareRow({ hand, people, onShare, onHideCards }) {
   const [picking, setPicking] = useState(hand.visibility === 'person');
   const sharedName = people.find((p) => p.userId === hand.sharedWith)?.name;
   return (
     <div className="space-y-2">
       <p className="text-xs font-bold text-slate-400">מי רואה את היד?</p>
-      <div className="flex gap-2">
+      <div className="grid grid-cols-2 gap-2">
         {SHARING.map((s) => (
           <button
             key={s.id}
             type="button"
             aria-pressed={hand.visibility === s.id}
             onClick={() => (s.id === 'person' ? setPicking(true) : (setPicking(false), onShare(s.id)))}
-            className={`flex-1 rounded-xl py-2 text-xs font-bold transition active:scale-95 ${
+            className={`rounded-xl py-2 text-xs font-bold transition active:scale-95 ${
               hand.visibility === s.id ? 'bg-amber-300 text-slate-900' : 'bg-slate-900/60 text-slate-200'
             }`}
           >
@@ -46,6 +48,7 @@ function ShareRow({ hand, people, onShare }) {
           </button>
         ))}
       </div>
+      {hand.visibility === 'hand' && <p className="text-xs text-slate-500">רואים רק מי שהיה ביד ומחובר לאפליקציה (לא אורחים)</p>}
       {picking && (
         <div className="flex flex-wrap gap-2">
           {people.length === 0 ? (
@@ -66,6 +69,29 @@ function ShareRow({ hand, people, onShare }) {
             ))
           )}
         </div>
+      )}
+      {hand.visibility !== 'private' && (
+        <div className="flex gap-2">
+          {[
+            [false, '🃏 עם הקלפים'],
+            [true, '🙈 בלי הקלפים'],
+          ].map(([hidden, label]) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={Boolean(hand.cardsHidden) === hidden}
+              onClick={() => Boolean(hand.cardsHidden) !== hidden && onHideCards(hidden)}
+              className={`flex-1 rounded-xl py-2 text-xs font-bold transition active:scale-95 ${
+                Boolean(hand.cardsHidden) === hidden ? 'bg-sky-400 text-slate-900' : 'bg-slate-900/60 text-slate-200'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {hand.visibility !== 'private' && hand.cardsHidden && (
+        <p className="text-xs text-slate-500">האחרים רואים את כל המהלכים בלי הקלפים שלך ובלי קלפים שידעת של אחרים</p>
       )}
     </div>
   );
@@ -106,7 +132,7 @@ export default function HandsSheet({ tableKey, players, meId, online = false, us
   const authorName = (h) => people.find((p) => p.userId === h.authorId)?.name ?? 'מישהו';
   const others = people.filter((p) => p.userId !== userId);
 
-  if (replay) return <HandReplay hand={replay} onClose={() => setReplay(null)} />;
+  if (replay) return <HandReplay hand={replay} asOther={!mine(replay)} onClose={() => setReplay(null)} />;
 
   if (recording) {
     return (
@@ -117,7 +143,9 @@ export default function HandsSheet({ tableKey, players, meId, online = false, us
         onClose={() => setRecording(null)}
         onSave={async (hand) => {
           try {
-            const id = online ? await saveHandOnline(tableKey, hand) : (saveHand(tableKey, hand), hand.id);
+            // A fixed hand keeps how it's shared (cards hidden included).
+            const full = recording === 'new' ? hand : { ...recording, ...hand };
+            const id = online ? await saveHandOnline(tableKey, full) : (saveHand(tableKey, hand), hand.id);
             await reload();
             setRecording(null);
             setOpen(id);
@@ -145,14 +173,14 @@ export default function HandsSheet({ tableKey, players, meId, online = false, us
         {hands?.length === 0 && <p className="rounded-3xl bg-slate-800/70 p-6 text-center text-slate-400">עוד לא נרשמה יד בשולחן הזה</p>}
         {hands?.map((h) => {
           const s = handState(h.setup, h.events);
-          const story = handStory(h.setup, h.events);
+          const story = handStory(h.setup, h.events, { mine: mine(h) });
           const isOpen = open === h.id;
           return (
             <div key={h.id} className="rounded-3xl bg-slate-800/70 p-3 ring-1 ring-white/5">
               <button type="button" onClick={() => setOpen(isOpen ? null : h.id)} className="flex w-full items-center gap-3 text-start">
                 <span className="flex gap-1" dir="ltr">
                   {(s.mine ?? [null, null]).map((c, i) => (
-                    <PlayingCard key={i} card={c} size="sm" />
+                    <PlayingCard key={i} card={c} size="sm" back={!c && s.mineHidden} />
                   ))}
                 </span>
                 <span className="min-w-0 flex-1">
@@ -161,7 +189,7 @@ export default function HandsSheet({ tableKey, players, meId, online = false, us
                     {formatTime(h.at)} · קופה {s.pot}
                     {!s.done && ' · לא הושלמה'}
                     {online && !mine(h) && ` · של ${authorName(h)}`}
-                    {online && mine(h) && h.visibility !== 'private' && (h.visibility === 'table' ? ' · 👥' : ' · 👤')}
+                    {online && mine(h) && h.visibility !== 'private' && ` · ${{ table: '👥', hand: '🎯', person: '👤' }[h.visibility]}${h.cardsHidden ? '🙈' : ''}`}
                   </span>
                 </span>
               </button>
@@ -192,6 +220,14 @@ export default function HandsSheet({ tableKey, players, meId, online = false, us
                       onShare={async (visibility, sharedWith) => {
                         try {
                           await shareHandOnline(h.id, visibility, sharedWith);
+                          await reload();
+                        } catch (e) {
+                          fail(e);
+                        }
+                      }}
+                      onHideCards={async (hidden) => {
+                        try {
+                          await setCardsHiddenOnline(h, hidden);
                           await reload();
                         } catch (e) {
                           fail(e);

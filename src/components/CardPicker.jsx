@@ -2,8 +2,10 @@ import { useState } from 'react';
 import { RANKS, RED_SUITS, SUITS, SUIT_SYMBOL, cardLabel } from '../lib/hand.js';
 
 // One playing card (white, rank + suit). card: 'As' or null (an empty slot).
-export function PlayingCard({ card, size = 'md' }) {
+// back: a face-down card (hidden cards of a shared hand).
+export function PlayingCard({ card, size = 'md', back = false }) {
   const box = size === 'sm' ? 'h-10 w-7 text-sm' : 'h-14 w-10 text-lg';
+  if (back) return <span className={`${box} inline-block rounded-lg bg-gradient-to-br from-rose-700 to-rose-900 shadow ring-2 ring-inset ring-white/70`} />;
   if (!card) return <span className={`${box} inline-block rounded-lg border-2 border-dashed border-white/15`} />;
   const red = RED_SUITS.has(card[1]);
   return (

@@ -14,7 +14,8 @@ function seatSpot(k, n) {
 
 // "▶ ריפליי": the hand step by step on a small felt table. Each step is one
 // recorded event (cards, an action, the board, the winners).
-export default function HandReplay({ hand, onClose }) {
+// asOther: someone else's shared hand (the author is named, not "אני").
+export default function HandReplay({ hand, asOther = false, onClose }) {
   const { setup, events } = hand;
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(true);
@@ -37,7 +38,8 @@ export default function HandReplay({ hand, onClose }) {
     const mine = inHand.findIndex((p) => p.id === setup.me);
     return mine > 0 ? [...inHand.slice(mine), ...inHand.slice(0, mine)] : inHand;
   }, [setup]);
-  const name = (id) => (id === setup.me ? 'אני' : setup.players.find((p) => p.id === id)?.name ?? 'שחקן');
+  const me = asOther ? null : setup.me;
+  const name = (id) => (id === me ? 'אני' : setup.players.find((p) => p.id === id)?.name ?? 'שחקן');
   const winners = new Set([...(state.winners ?? []), ...state.runWinners.flat().filter(Boolean)]);
   const share = Math.floor(state.pot / state.runs);
 
@@ -89,7 +91,7 @@ export default function HandReplay({ hand, onClose }) {
             const spot = seatSpot(k, seats.length);
             const out = state.folded.has(p.id);
             const acted = last?.t === 'act' && last.player === p.id;
-            const cards = p.id === setup.me ? state.mine : state.shown[p.id];
+            const cards = p.id === setup.me ? (state.mineHidden ? [null, null] : state.mine) : state.shown[p.id];
             const bet = state.committed[p.id] ?? 0;
             return (
               <div
@@ -114,9 +116,7 @@ export default function HandReplay({ hand, onClose }) {
                 <span className="max-w-20 truncate rounded-full bg-black/50 px-2 text-xs font-bold">{name(p.id)}</span>
                 {cards && (
                   <span className="flex gap-0.5" dir="ltr">
-                    {cards.map((c) => (
-                      <PlayingCard key={c} card={c} size="sm" />
-                    ))}
+                    {cards.map((c, i) => (c ? <PlayingCard key={c} card={c} size="sm" /> : <PlayingCard key={i} back size="sm" />))}
                   </span>
                 )}
                 {bet > 0 && !out && <span className="rounded-full bg-amber-300/20 px-2 text-xs font-bold text-amber-200 ring-1 ring-amber-300/40">{bet}</span>}
@@ -129,11 +129,11 @@ export default function HandReplay({ hand, onClose }) {
           ? state.runWinners.map((w, k) =>
               w?.length ? (
                 <p key={k} className="mt-1 text-center font-extrabold text-amber-200">
-                  🏆 ריצה {k + 1}: {winText(w, share, name, setup.me)}
+                  🏆 ריצה {k + 1}: {winText(w, share, name, me)}
                 </p>
               ) : null,
             )
-          : state.winners && <p className="mt-2 text-center text-lg font-extrabold text-amber-200">🏆 {winText(state.winners, state.pot, name, setup.me)}</p>}
+          : state.winners && <p className="mt-2 text-center text-lg font-extrabold text-amber-200">🏆 {winText(state.winners, state.pot, name, me)}</p>}
 
         <div className="mt-auto flex items-center justify-center gap-2 pt-6" dir="ltr">
           <button type="button" onClick={() => { setPlaying(false); setStep(0); }} className="h-12 w-12 rounded-2xl bg-slate-800 text-lg" aria-label="להתחלה">
