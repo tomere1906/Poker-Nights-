@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import { actionProblem, cardLabel, handState, handStory, isCard, legalActions, nextStep, positions, usedCards } from './hand.js';
+
+const players = [
+  { id: 'a', name: 'דניאל' },
+  { id: 'b', name: 'נועה' },
+  { id: 'c', name: 'רון' },
+  { id: 'd', name: 'מאיה' },
+];
+const setup = { blinds: { sb: 50, bb: 100 }, players, dealer: 'a', me: 'b' };
+const act = (player, kind, to) => ({ t: 'act', player, kind, ...(to ? { to } : {}) });
+
+describe('hand recording', () => {
+  it('knows the blinds and who acts first from the dealer', () => {
+    expect(positions(setup)).toEqual({ sb: 'b', bb: 'c', firstPreflop: 'd', firstPostflop: 'b' });
+    // Heads-up: the dealer is the small blind.
+    expect(positions({ ...setup, players: players.slice(0, 2) })).toEqual({ sb: 'a', bb: 'b', firstPreflop: 'a', firstPostflop: 'b' });
+  });
+
+  it('starts with my cards, then the player after the big blind', () => {
+    expect(nextStep(setup, [])).toBe('mine');
+    const s = handState(setup, [{ t: 'mine', cards: ['As', 'Kd'] }]);
+    expect(s.pot).toBe(150);
+    expect(s.toAct).toBe('d');
+    expect(s.toCall).toBe(100);
+    expect(legalActions(s)).toEqual(['fold', 'call', 'raise', 'allin']);
+  });
+
+  it('plays a whole hand: raise, calls, flop, bet, fold, showdown', () => {
+    const ev = [
+      { t: 'mine', cards: ['As', 'Kd'] },
+      act('d', 'raise', 300), act('a', 'fold'), act('b', 'call'), act('c', 'call'),
+    ];
+    let s = handState(setup, ev);
+    expect(s.pot).toBe(900);
+    expect(s.toAct).toBe(null);
+    expect(nextStep(setup, ev)).toBe('board');
+    expect(s.nextBoard).toBe(3);
+
+    ev.push({ t: 'board', cards: ['Ah', '7c', '2d'] });
+    s = handState(setup, ev);
+    expect(s.street).toBe('flop');
+    expect(s.toAct).toBe('b'); // first after the dealer who's still in
+    expect(legalActions(s)).toEqual(['check', 'bet', 'allin']);
+
+    ev.push(act('b', 'bet', 400), act('c', 'fold'), act('d', 'call'));
+    ev.push({ t: 'board', cards: ['9s'] }, act('b', 'check'), act('d', 'check'));
+    ev.push({ t: 'board', cards: ['Qh'] }, act('b', 'check'), act('d', 'check'));
+    s = handState(setup, ev);
+    expect(s.showdown).toBe(true);
+    expect(nextStep(setup, ev)).toBe('won');
+    expect(s.pot).toBe(1700);
+
+    ev.push({ t: 'shown', player: 'd', cards: ['Kc', 'Kh'] }, { t: 'won', winners: ['b'] });
+    expect(nextStep(setup, ev)).toBe('done');
+    const story = handStory(setup, ev).join('\n').replace(/[\u2066-\u2069]/g, '');
+    expect(story).toContain('הקלפים שלי: A♠ K♦');
+    expect(story).toContain('מאיה רייז ל־300');
+    expect(story).toContain('אני הימר 400');
+    expect(story).toContain('מאיה הראה K♣ K♥');
+    expect(story).toContain('🏆 לקחתי קופה של 1700');
+  });
+
+  it('gives the big blind the option when everyone just calls', () => {
+    const s = handState(setup, [{ t: 'mine', cards: ['2s', '2d'] }, act('d', 'call'), act('a', 'call'), act('b', 'call')]);
+    expect(s.toAct).toBe('c');
+    expect(legalActions(s)).toEqual(['check', 'raise', 'allin']);
+  });
+
+  it('ends the hand when everyone else folds', () => {
+    const ev = [{ t: 'mine', cards: ['As', 'Ad'] }, act('d', 'fold'), act('a', 'fold'), act('b', 'raise', 300), act('c', 'fold')];
+    const s = handState(setup, ev);
+    expect(s.handOver).toBe(true);
+    expect(nextStep(setup, ev)).toBe('won');
+  });
+
+  it('an all-in re-opens the betting; once all-in, no more actions, just the board', () => {
+    const ev = [{ t: 'mine', cards: ['Qs', 'Qd'] }, act('d', 'fold'), act('a', 'fold'), act('b', 'raise', 300), { t: 'act', player: 'c', kind: 'allin', to: 1200, covers: true }];
+    let s = handState(setup, ev);
+    expect(s.toAct).toBe('b');
+    expect(legalActions(s)).toContain('call');
+    ev.push(act('b', 'call'));
+    s = handState(setup, ev);
+    expect(s.toAct).toBe(null);
+    expect(s.pot).toBe(2400);
+    expect(s.nextBoard).toBe(3);
+    ev.push({ t: 'board', cards: ['2c', '3c', '4c'] });
+    expect(handState(setup, ev).toAct).toBe(null); // nobody left to bet against
+    expect(handStory(setup, ev).join(' ').replace(/[\u2066-\u2069]/g, '')).toContain('רון אול־אין 1200 (מכסה אותי)');
+  });
+
+  it('"חזור צעד" is dropping the last event', () => {
+    const ev = [{ t: 'mine', cards: ['As', 'Kd'] }, act('d', 'raise', 300)];
+    expect(handState(setup, ev.slice(0, -1)).toAct).toBe('d');
+  });
+
+  it('refuses impossible actions, in Hebrew', () => {
+    const s = handState(setup, [{ t: 'mine', cards: ['As', 'Kd'] }]);
+    expect(actionProblem(s, { player: 'a', kind: 'call' })).toBe('זה לא התור של השחקן הזה');
+    expect(actionProblem(s, { player: 'd', kind: 'check' })).toBe('הפעולה הזו לא אפשרית עכשיו');
+    expect(actionProblem(s, { player: 'd', kind: 'raise', to: 100 })).toBe('הסכום צריך להיות יותר מ־100');
+    expect(actionProblem(s, { player: 'd', kind: 'raise', to: 300 })).toBeNull();
+  });
+
+  it('cards: labels, validity, no card twice', () => {
+    expect(cardLabel('Th')).toBe('10♥');
+    expect(isCard('Xs')).toBe(false);
+    expect([...usedCards([{ t: 'mine', cards: ['As', 'Kd'] }, { t: 'board', cards: ['2c', '3c', '4c'] }])]).toEqual(['As', 'Kd', '2c', '3c', '4c']);
+  });
+});

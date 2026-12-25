@@ -212,6 +212,7 @@ export default function App() {
 
       {!needsName && !invite && screen === 'game' && view === 'table' && (
         <TableScreen
+          handsKey="local"
           players={players}
           started={started}
           settings={settings}

@@ -411,6 +411,8 @@ export default function OnlineTable({ tableId, userId, onHome, showToast, onCele
   } else {
     body = (
       <TableScreen
+        handsKey={view.id}
+        meId={view.players.find((p) => p.userId && p.userId === userId)?.id ?? null}
         players={view.players}
         started={view.started}
         settings={view.settings}

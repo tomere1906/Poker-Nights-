@@ -1,3 +1,4 @@
+import HandsSheet from './HandsSheet.jsx';
 import { useState } from 'react';
 import { MAX_PLAYERS, onTableTotal, potTotal, seatedPlayers } from '../lib/game.js';
 import { formatShekel } from '../lib/format.js';
@@ -35,10 +36,14 @@ export default function TableScreen({
   tableName = null,
   cash = [],
   showToast,
+  // "🃏 יומן ידיים": where this table's hands are kept, and my seat (if any).
+  handsKey = null,
+  meId = null,
 }) {
   // { type: 'add', seat | position } | { type: 'player', id } | { type: 'seat-self', seat }
   const [sheet, setSheet] = useState(null);
   const [placing, setPlacing] = useState(false);
+  const [hands, setHands] = useState(false);
   const close = () => setSheet(null);
   // Players who left mid-game gave up their seat: they wait next to the table.
   const seated = seatedPlayers(players);
@@ -95,6 +100,25 @@ export default function TableScreen({
       </main>
 
       <LeftPlayers players={left} onTap={(p) => setSheet({ type: 'player', id: p.id })} />
+
+      {handsKey && started && seated.length >= 2 && (
+        <button
+          type="button"
+          onClick={() => setHands(true)}
+          className="mb-3 w-full rounded-2xl bg-slate-800/80 py-3 text-sm font-bold text-slate-100 ring-1 ring-white/5 active:scale-[0.98]"
+        >
+          🃏 יומן ידיים · רשום יד גדולה
+        </button>
+      )}
+      {hands && (
+        <HandsSheet
+          tableKey={handsKey}
+          players={[...seated].sort((a, b) => a.seat - b.seat).map((p) => ({ id: p.id, name: p.name, color: p.color }))}
+          meId={meId}
+          onClose={() => setHands(false)}
+          showToast={showToast}
+        />
+      )}
 
       {placing ? (
         <button
