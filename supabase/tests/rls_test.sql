@@ -20,6 +20,9 @@
 --         T13 (700+): personal Bit links: same private table and privacy rules as the phone for Bit
 --         T14 (740+): the manager leaves; the co-manager closes the night alone (choice, rounding, close, reopen, settling)
 --         T15 (780+): waiving a small leftover transfer (up to 20 ₪): managers only, checked, logged, locked once ended
+--         T16 (820+): linking a guest to an account: managers make a one-time link, the friend confirms; only their guest seats, nothing else changes
+--         T17 (860+): push notifications: own devices only; who is told what (never the person who did it)
+--         T18 (900+): hand logs: private / the table / one person at the table; only the author changes them
 -- Each case runs as a real Data API role (authenticated/anon) with that user's JWT.
 -- 'postgres' cases simulate the system itself (e.g. Supabase Auth updating auth.users).
 --
@@ -753,8 +756,96 @@ begin
       (808, '…logged too',                                                'P', $$select count(*) from public.table_log where table_id = 'afafafaf-afaf-4faf-8faf-afafafafafaf' and action = 'waivers_changed'$$, 'count:2'),
       (809, 'Waiving exactly 20 ₪ is allowed (undone)',                   'C', $$with u as (update public.poker_tables set waivers = '[{"from": "af000000-0000-4000-8000-000000000001", "to": "af000000-0000-4000-8000-000000000003", "amount": 20}]' where id = 'afafafaf-afaf-4faf-8faf-afafafafafaf' returning 1) select 1/(count(*) - 1) from u$$, 'error:22012'),
 
+      -- ---------------- T16 (820+): linking a guest to an account (guest_claims) ----------------
+      -- M's T16 (closed): guests "אבי" (+30) and "דנה" (−30). Q's T16b also has a guest "אבי". S was "אבי" at M's table.
+      (820, 'M opens T16',                                                'M', $$insert into public.poker_tables (id, invite_code) values ('a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1', 'code-t16')$$, 'ok'),
+      (821, 'M seats two guests: אבי and דנה',                            'M', $$insert into public.table_players (id, table_id, nickname, color, seat) values ('a1000000-0000-4000-8000-000000000001', 'a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1', 'אבי', 1, 0), ('a1000000-0000-4000-8000-000000000002', 'a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1', 'דנה', 2, 1)$$, 'ok'),
+      (822, 'M closes T16 (אבי +30, דנה −30)',                            'M', $$select public.end_game('a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1', '{"a1000000-0000-4000-8000-000000000001": 30, "a1000000-0000-4000-8000-000000000002": -30}')$$, 'ok'),
+      (823, 'Q opens T16b with his own guest אבי',                        'Q', $$insert into public.poker_tables (id, invite_code) values ('a2a2a2a2-a2a2-4a2a-8a2a-a2a2a2a2a2a2', 'code-t16b')$$, 'ok'),
+      (824, '…seats him',                                                 'Q', $$insert into public.table_players (id, table_id, nickname, color, seat) values ('a2000000-0000-4000-8000-000000000001', 'a2a2a2a2-a2a2-4a2a-8a2a-a2a2a2a2a2a2', 'אבי', 1, 0)$$, 'ok'),
+      (825, 'P (manages no table with אבי) can''t make a link',          'P', $$insert into public.guest_claims (guest_name) values ('אבי')$$, 'deny'),
+      (826, 'M can''t make a link for a name with no guest',              'M', $$insert into public.guest_claims (guest_name) values ('רוני')$$, 'deny'),
+      (827, 'M can''t make a link in someone else''s name',               'M', $$insert into public.guest_claims (guest_name, created_by) values ('אבי', '22222222-2222-4222-8222-222222222222')$$, 'deny'),
+      (828, 'M can''t pick the link''s id or expiry',                     'M', $$insert into public.guest_claims (guest_name, expires_at) values ('אבי', now() + interval '10 years')$$, 'deny'),
+      (829, 'M makes a link for אבי',                                     'M', $$insert into public.guest_claims (guest_name) values ('אבי')$$, 'ok'),
+      (830, '(setup) give it a known id',                                 'postgres', $$update public.guest_claims set id = 'c1a10000-0000-4000-8000-000000000001' where guest_name = 'אבי' and created_by = '11111111-1111-4111-8111-111111111111'$$, 'rows:1'),
+      (831, 'M sees his link',                                            'M', $$select count(*) from public.guest_claims$$, 'count:1'),
+      (832, 'Nobody else sees it (S)',                                    'S', $$select count(*) from public.guest_claims$$, 'count:0'),
+      (833, 'Links can''t be edited (P)',                                 'P', $$update public.guest_claims set claimed_by = '22222222-2222-4222-8222-222222222222'$$, 'deny'),
+      (834, 'P can''t cancel M''s link',                                  'P', $$delete from public.guest_claims$$, 'rows:0'),
+      (835, 'anon can''t read the link''s games',                         'anon', $$select public.guest_claim_info('c1a10000-0000-4000-8000-000000000001')$$, 'deny'),
+      (836, 'The holder (S) sees only M''s game, not Q''s',               'S', $$select count(*) from jsonb_array_elements(public.guest_claim_info('c1a10000-0000-4000-8000-000000000001') -> 'games') g where g ->> 'table_id' = 'a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1' and (g ->> 'final_net')::int = 30$$, 'count:1'),
+      (837, '…and the link is ok, for אבי',                               'S', $$select count(*) from (select public.guest_claim_info('c1a10000-0000-4000-8000-000000000001') i) x where i ->> 'status' = 'ok' and i ->> 'guest_name' = 'אבי' and jsonb_array_length(i -> 'games') = 1$$, 'count:1'),
+      (838, 'Before confirming, S can''t see T16',                        'S', $$select count(*) from public.poker_tables where id = 'a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1'$$, 'count:0'),
+      (839, 'anon can''t claim',                                          'anon', $$select public.claim_guest('c1a10000-0000-4000-8000-000000000001')$$, 'deny'),
+      (840, 'S confirms "זה אני": 1 game linked',                         'S', $$select public.claim_guest('c1a10000-0000-4000-8000-000000000001')$$, 'count:1'),
+      (841, '…S now sees T16',                                            'S', $$select count(*) from public.poker_tables where id = 'a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1'$$, 'count:1'),
+      (842, '…and it''s in S''s stats (+30)',                             'S', $$select count(*) from public.my_games where table_id = 'a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1' and final_net = 30$$, 'count:1'),
+      (843, '…the seat is S''s, the per-table name stays',                'M', $$select count(*) from public.table_players where id = 'a1000000-0000-4000-8000-000000000001' and user_id = '33333333-3333-4333-8333-333333333333' and nickname = 'אבי'$$, 'count:1'),
+      (844, '…the results didn''t change',                                'M', $$select count(*) from public.table_players where table_id = 'a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1' having sum(final_net) = 0 and max(final_net) = 30$$, 'count:2'),
+      (845, '…the game is still closed',                                  'M', $$select count(*) from public.poker_tables where id = 'a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1' and status = 'ended'$$, 'count:1'),
+      (846, '…Q''s guest אבי is still a guest',                           'Q', $$select count(*) from public.table_players where id = 'a2000000-0000-4000-8000-000000000001' and user_id is null$$, 'count:1'),
+      (847, '…דנה is still a guest',                                      'M', $$select count(*) from public.table_players where id = 'a1000000-0000-4000-8000-000000000002' and user_id is null$$, 'count:1'),
+      (848, '…logged in T16, by S',                                       'M', $$select count(*) from public.table_log where table_id = 'a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1' and action = 'guest_claimed' and actor_id = '33333333-3333-4333-8333-333333333333' and details ->> 'guest_name' = 'אבי'$$, 'count:1'),
+      (849, 'The link works only once (P)',                               'P', $$select public.claim_guest('c1a10000-0000-4000-8000-000000000001')$$, 'error:22023'),
+      (850, '…and says it was used',                                      'P', $$select count(*) from (select public.guest_claim_info('c1a10000-0000-4000-8000-000000000001') i) x where i ->> 'status' = 'used' and i -> 'games' is null$$, 'count:1'),
+      (851, 'A made-up link does nothing',                                'P', $$select public.claim_guest(gen_random_uuid())$$, 'error:22023'),
+      (852, '(setup) an expired link for דנה',                            'postgres', $$insert into public.guest_claims (id, created_by, guest_name, expires_at) values ('c1a10000-0000-4000-8000-000000000002', '11111111-1111-4111-8111-111111111111', 'דנה', now() - interval '1 day')$$, 'ok'),
+      (853, 'An expired link can''t be used',                             'P', $$select public.claim_guest('c1a10000-0000-4000-8000-000000000002')$$, 'error:22023'),
+      (854, '…דנה stays a guest',                                         'M', $$select count(*) from public.table_players where id = 'a1000000-0000-4000-8000-000000000002' and user_id is null$$, 'count:1'),
+      (855, 'M cancels his links',                                        'M', $$delete from public.guest_claims$$, 'rows:2'),
+      (856, 'The claim functions run with the caller''s rights (public)', 'postgres', $$select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname in ('guest_claim_info', 'claim_guest') and prosecdef$$, 'count:0'),
+
+      -- ---------------- T17 (860+): push notifications (push_subscriptions + the messages a change causes) ----------------
+      (860, 'P turns notifications on (a device)',                        'P', $$insert into public.push_subscriptions (endpoint, p256dh, auth, app_url) values ('https://push.example/p1', 'key', 'auth', 'https://app.example/')$$, 'ok'),
+      (861, 'P sees his device',                                          'P', $$select count(*) from public.push_subscriptions$$, 'count:1'),
+      (862, 'M can''t see P''s devices',                                  'M', $$select count(*) from public.push_subscriptions$$, 'count:0'),
+      (863, 'M can''t add a device for P',                                'M', $$insert into public.push_subscriptions (user_id, endpoint, p256dh, auth, app_url) values ('22222222-2222-4222-8222-222222222222', 'https://push.example/evil', 'k', 'a', 'https://app.example/')$$, 'deny'),
+      (864, 'M can''t remove P''s devices',                               'M', $$delete from public.push_subscriptions$$, 'rows:0'),
+      (865, 'Devices can''t be edited',                                   'P', $$update public.push_subscriptions set app_url = 'https://evil.example/'$$, 'deny'),
+      (866, 'Only https push addresses',                                  'P', $$insert into public.push_subscriptions (endpoint, p256dh, auth, app_url) values ('http://push.example/p2', 'key', 'auth', 'https://app.example/')$$, 'error:23514'),
+      (867, 'anon can''t read devices',                                   'anon', $$select count(*) from public.push_subscriptions$$, 'deny'),
+      (868, 'M opens T17',                                                'M', $$insert into public.poker_tables (id, invite_code, name) values ('a3a3a3a3-a3a3-4a3a-8a3a-a3a3a3a3a3a3', 'code-t17', 'שישי')$$, 'ok'),
+      (869, 'P joins T17',                                                'P', $$insert into public.table_members (table_id, invite_code) values ('a3a3a3a3-a3a3-4a3a-8a3a-a3a3a3a3a3a3', 'code-t17')$$, 'ok'),
+      (870, 'M seats himself and P',                                      'M', $$insert into public.table_players (id, table_id, user_id, seat) values ('a3000000-0000-4000-8000-000000000001', 'a3a3a3a3-a3a3-4a3a-8a3a-a3a3a3a3a3a3', '11111111-1111-4111-8111-111111111111', 0), ('a3000000-0000-4000-8000-000000000002', 'a3a3a3a3-a3a3-4a3a-8a3a-a3a3a3a3a3a3', '22222222-2222-4222-8222-222222222222', 1)$$, 'ok'),
+      (871, '"הושיבו אותך": only P is told (not M, who did it)',          'postgres', $$select count(*) from public.table_log l, jsonb_array_elements(private.push_messages(l)) m where l.table_id = 'a3a3a3a3-a3a3-4a3a-8a3a-a3a3a3a3a3a3' and l.action = 'player_seated' and m ->> 'user_id' = '22222222-2222-4222-8222-222222222222' and m ->> 'title' = 'שישי'$$, 'count:1'),
+      (872, '…and nobody else',                                           'postgres', $$select count(*) from public.table_log l, jsonb_array_elements(private.push_messages(l)) m where l.table_id = 'a3a3a3a3-a3a3-4a3a-8a3a-a3a3a3a3a3a3' and l.action = 'player_seated'$$, 'count:1'),
+      (873, 'M adds 100 for each',                                        'M', $$insert into public.buy_ins (table_id, player_id, amount) values ('a3a3a3a3-a3a3-4a3a-8a3a-a3a3a3a3a3a3', 'a3000000-0000-4000-8000-000000000001', 100), ('a3a3a3a3-a3a3-4a3a-8a3a-a3a3a3a3a3a3', 'a3000000-0000-4000-8000-000000000002', 100)$$, 'ok'),
+      (874, 'P is told about his buy-in, with the total',                 'postgres', $$select count(*) from public.table_log l, jsonb_array_elements(private.push_messages(l)) m where l.table_id = 'a3a3a3a3-a3a3-4a3a-8a3a-a3a3a3a3a3a3' and l.action = 'buy_in_added' and m ->> 'user_id' = '22222222-2222-4222-8222-222222222222' and m ->> 'body' like '%נרשמה לך כניסה של 100 ₪%סה״כ 100 ₪%'$$, 'count:1'),
+      (875, '…M isn''t told about his own buy-in',                        'postgres', $$select count(*) from public.table_log l, jsonb_array_elements(private.push_messages(l)) m where l.table_id = 'a3a3a3a3-a3a3-4a3a-8a3a-a3a3a3a3a3a3' and l.action = 'buy_in_added'$$, 'count:1'),
+      (876, 'M closes T17: P −100 → M',                                   'M', $$select public.end_game('a3a3a3a3-a3a3-4a3a-8a3a-a3a3a3a3a3a3', '{"a3000000-0000-4000-8000-000000000001": 100, "a3000000-0000-4000-8000-000000000002": -100}', '[{"from": "a3000000-0000-4000-8000-000000000002", "to": "a3000000-0000-4000-8000-000000000001", "amount": 100}]')$$, 'ok'),
+      (877, '"הערב נגמר": P is told his result and whom to pay',          'postgres', $$select count(*) from public.table_log l, jsonb_array_elements(private.push_messages(l)) m where l.table_id = 'a3a3a3a3-a3a3-4a3a-8a3a-a3a3a3a3a3a3' and l.action = 'game_ended' and m ->> 'user_id' = '22222222-2222-4222-8222-222222222222' and m ->> 'body' like '%מינוס 100 ₪%להעביר: 100 ₪ ל%'$$, 'count:1'),
+      (878, '…M, who closed it, isn''t',                                  'postgres', $$select count(*) from public.table_log l, jsonb_array_elements(private.push_messages(l)) m where l.table_id = 'a3a3a3a3-a3a3-4a3a-8a3a-a3a3a3a3a3a3' and l.action = 'game_ended'$$, 'count:1'),
+      (879, 'Users can''t build or send notifications themselves',        'P', $$select private.push_messages(l) from public.table_log l limit 1$$, 'deny'),
+      (880, 'P turns notifications off (removes his device)',             'P', $$delete from public.push_subscriptions$$, 'rows:1'),
+
+      -- ---------------- T18 (900+): "יומן ידיים" (hand_logs): private / the table / one person ----------------
+      (900, 'M opens T18',                                                'M', $$insert into public.poker_tables (id, invite_code) values ('a4a4a4a4-a4a4-4a4a-8a4a-a4a4a4a4a4a4', 'code-t18')$$, 'ok'),
+      (901, 'P joins T18',                                                'P', $$insert into public.table_members (table_id, invite_code) values ('a4a4a4a4-a4a4-4a4a-8a4a-a4a4a4a4a4a4', 'code-t18')$$, 'ok'),
+      (902, 'C joins T18',                                                'C', $$insert into public.table_members (table_id, invite_code) values ('a4a4a4a4-a4a4-4a4a-8a4a-a4a4a4a4a4a4', 'code-t18')$$, 'ok'),
+      (903, 'P records a hand (private by default)',                      'P', $$insert into public.hand_logs (table_id, setup, events) values ('a4a4a4a4-a4a4-4a4a-8a4a-a4a4a4a4a4a4', '{"blinds": {"sb": 5, "bb": 10}}', '[{"t": "mine", "cards": ["As", "Kd"]}]')$$, 'ok'),
+      (904, 'P sees his hand',                                            'P', $$select count(*) from public.hand_logs$$, 'count:1'),
+      (905, 'The manager can''t see a private hand',                      'M', $$select count(*) from public.hand_logs$$, 'count:0'),
+      (906, 'A stranger can''t record at T18',                            'S', $$insert into public.hand_logs (table_id, setup) values ('a4a4a4a4-a4a4-4a4a-8a4a-a4a4a4a4a4a4', '{}')$$, 'deny'),
+      (907, 'Nobody records in someone else''s name',                     'P', $$insert into public.hand_logs (table_id, setup, created_by) values ('a4a4a4a4-a4a4-4a4a-8a4a-a4a4a4a4a4a4', '{}', '11111111-1111-4111-8111-111111111111')$$, 'deny'),
+      (908, 'P shares it with the table',                                 'P', $$update public.hand_logs set visibility = 'table' where table_id = 'a4a4a4a4-a4a4-4a4a-8a4a-a4a4a4a4a4a4'$$, 'rows:1'),
+      (909, '…the manager sees it',                                       'M', $$select count(*) from public.hand_logs$$, 'count:1'),
+      (910, '…and C too',                                                 'C', $$select count(*) from public.hand_logs$$, 'count:1'),
+      (911, '…but not a stranger',                                        'S', $$select count(*) from public.hand_logs$$, 'count:0'),
+      (912, 'P shares it with C only',                                    'P', $$update public.hand_logs set visibility = 'person', shared_with = '55555555-5555-4555-8555-555555555555' where table_id = 'a4a4a4a4-a4a4-4a4a-8a4a-a4a4a4a4a4a4'$$, 'rows:1'),
+      (913, '…C sees it',                                                 'C', $$select count(*) from public.hand_logs$$, 'count:1'),
+      (914, '…the manager no longer does',                                'M', $$select count(*) from public.hand_logs$$, 'count:0'),
+      (915, 'Sharing with someone outside the table is refused',          'P', $$update public.hand_logs set shared_with = '33333333-3333-4333-8333-333333333333' where table_id = 'a4a4a4a4-a4a4-4a4a-8a4a-a4a4a4a4a4a4'$$, 'deny'),
+      (916, '"One person" needs the person',                              'P', $$update public.hand_logs set shared_with = null where table_id = 'a4a4a4a4-a4a4-4a4a-8a4a-a4a4a4a4a4a4'$$, 'error:23514'),
+      (917, 'C can''t change P''s hand',                                  'C', $$update public.hand_logs set visibility = 'table'$$, 'rows:0'),
+      (918, 'C can''t delete P''s hand',                                  'C', $$delete from public.hand_logs$$, 'rows:0'),
+      (919, 'Nobody changes the author or the table',                     'P', $$update public.hand_logs set created_by = '11111111-1111-4111-8111-111111111111'$$, 'deny'),
+      (920, 'A hand can''t be huge',                                      'P', $$insert into public.hand_logs (table_id, setup, events) values ('a4a4a4a4-a4a4-4a4a-8a4a-a4a4a4a4a4a4', '{}', (select jsonb_agg(repeat('x', 100)) from generate_series(1, 600)))$$, 'error:23514'),
+      (921, 'anon can''t read hands',                                     'anon', $$select count(*) from public.hand_logs$$, 'deny'),
+      (922, 'P deletes his hand',                                         'P', $$delete from public.hand_logs$$, 'rows:1'),
+
       -- ---------------- every table has RLS on ----------------
-      (90, 'RLS is enabled on all 12 tables',          'M', $$select count(*) from pg_tables where schemaname = 'public' and tablename in ('profiles','poker_tables','table_members','table_players','buy_ins','table_log','hidden_games','cash_payments','settlement_transfers','profile_phones','managed_list_hidden','imported_games') and rowsecurity$$, 'count:12'),
+      (90, 'RLS is enabled on all 15 tables',          'M', $$select count(*) from pg_tables where schemaname = 'public' and tablename in ('profiles','poker_tables','table_members','table_players','buy_ins','table_log','hidden_games','cash_payments','settlement_transfers','profile_phones','managed_list_hidden','imported_games','guest_claims','push_subscriptions','hand_logs') and rowsecurity$$, 'count:15'),
       (91, 'Realtime publishes only table_log',        'M', $$select count(*) from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename <> 'table_log'$$, 'count:0'),
       (92, '…and table_log is published',              'M', $$select count(*) from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'table_log'$$, 'count:1')
     ) as t(i, name, who, sql, expect)

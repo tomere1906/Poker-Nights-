@@ -1,5 +1,7 @@
-// "🃏 יומן ידיים" (prototype): recorded hands are kept on this phone only, per
-// table (localStorage). Sharing and saving online come later.
+// "🃏 יומן ידיים": a local table's hands are kept on this phone (localStorage,
+// per table key); an online table's hands are kept online (below).
+import { supabase } from './supabase.js';
+
 const KEY = 'poker-nights-hands';
 const BLINDS_KEY = 'poker-nights-blinds';
 
@@ -73,4 +75,62 @@ export function rememberBlinds(blinds) {
   } catch {
     // ignore
   }
+}
+
+// ---------------------------------------------------------------------------
+// Online tables: hands are kept in hand_logs (see the migration
+// 20261225100000_hand_logs.sql). Who sees a hand is the author's choice:
+// 'private' (only me), 'table' (everyone at the table), 'person' (one person).
+// ---------------------------------------------------------------------------
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function must({ data, error }) {
+  if (error) throw error;
+  return data;
+}
+
+// The hands I can see at this table, newest first.
+export async function loadHandsOnline(tableId) {
+  const rows = must(
+    await supabase
+      .from('hand_logs')
+      .select('id, created_by, setup, events, visibility, shared_with, created_at')
+      .eq('table_id', tableId)
+      .order('created_at', { ascending: false })
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    at: Date.parse(r.created_at),
+    setup: r.setup,
+    events: r.events,
+    visibility: r.visibility,
+    sharedWith: r.shared_with,
+    authorId: r.created_by,
+  }));
+}
+
+// A new hand is added, one loaded from the table is updated. Returns its id.
+export async function saveHandOnline(tableId, hand) {
+  if (UUID.test(hand.id)) {
+    must(await supabase.from('hand_logs').update({ setup: hand.setup, events: hand.events }).eq('id', hand.id));
+    return hand.id;
+  }
+  const row = must(
+    await supabase.from('hand_logs').insert({ table_id: tableId, setup: hand.setup, events: hand.events }).select('id').single()
+  );
+  return row.id;
+}
+
+export async function shareHandOnline(id, visibility, sharedWith = null) {
+  must(
+    await supabase
+      .from('hand_logs')
+      .update({ visibility, shared_with: visibility === 'person' ? sharedWith : null })
+      .eq('id', id)
+  );
+}
+
+export async function deleteHandOnline(id) {
+  must(await supabase.from('hand_logs').delete().eq('id', id));
 }

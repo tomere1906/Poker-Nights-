@@ -39,6 +39,10 @@ export default function TableScreen({
   // "🃏 יומן ידיים": where this table's hands are kept, and my seat (if any).
   handsKey = null,
   meId = null,
+  // Online: hands are kept online; userId = me, people = [{ userId, name }] at the table.
+  handsOnline = false,
+  userId = null,
+  handsPeople = [],
 }) {
   // { type: 'add', seat | position } | { type: 'player', id } | { type: 'seat-self', seat }
   const [sheet, setSheet] = useState(null);
@@ -107,7 +111,7 @@ export default function TableScreen({
           onClick={() => setHands(true)}
           className="mb-3 w-full rounded-2xl bg-slate-800/80 py-3 text-sm font-bold text-slate-100 ring-1 ring-white/5 active:scale-[0.98]"
         >
-          🃏 יומן ידיים · רשום יד גדולה
+          🃏 יומן ידיים
         </button>
       )}
       {hands && (
@@ -115,6 +119,9 @@ export default function TableScreen({
           tableKey={handsKey}
           players={[...seated].sort((a, b) => a.seat - b.seat).map((p) => ({ id: p.id, name: p.name, color: p.color }))}
           meId={meId}
+          online={handsOnline}
+          userId={userId}
+          people={handsPeople}
           onClose={() => setHands(false)}
           showToast={showToast}
         />

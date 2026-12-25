@@ -7,6 +7,7 @@ import TableLog from './TableLog.jsx';
 import TableManageSheet from './TableManageSheet.jsx';
 import OnlineEndGame from './OnlineEndGame.jsx';
 import Settlement from './Settlement.jsx';
+import HandsSheet from './HandsSheet.jsx';
 import { adjustReady, settle, storedAdjustment } from '../lib/settlement.js';
 import { openBit, openBitLink } from '../lib/bit.js';
 import { copyText } from '../lib/clipboard.js';
@@ -131,6 +132,7 @@ export default function OnlineTable({ tableId, userId, onHome, showToast, onCele
     return () => clearInterval(timer);
   }, [waitingForPhone, refresh]);
   const [panel, setPanel] = useState(null); // null | 'log' | 'manage' | 'invite'
+  const [handsOpen, setHandsOpen] = useState(false); // "🃏 יומן ידיים" on a closed table
   const [step, setStep] = useState('table'); // 'table' | 'end' | 'settle' (managers, before closing)
   const fail = (e) => showToast(friendlyError(e));
 
@@ -345,6 +347,9 @@ export default function OnlineTable({ tableId, userId, onHome, showToast, onCele
           openBit();
         }}
       >
+        <button type="button" onClick={() => setHandsOpen(true)} className={`${BIG_BUTTON} bg-slate-800 text-slate-100`}>
+          🃏 יומן ידיים
+        </button>
         <button type="button" onClick={onHome} className={`${BIG_BUTTON} bg-slate-800 text-slate-100`}>
           חזרה למסך הבית
         </button>
@@ -412,6 +417,9 @@ export default function OnlineTable({ tableId, userId, onHome, showToast, onCele
     body = (
       <TableScreen
         handsKey={view.id}
+        handsOnline
+        userId={userId}
+        handsPeople={view.people.map((p) => ({ userId: p.userId, name: p.name }))}
         meId={view.players.find((p) => p.userId && p.userId === userId)?.id ?? null}
         players={view.players}
         started={view.started}
@@ -446,6 +454,20 @@ export default function OnlineTable({ tableId, userId, onHome, showToast, onCele
           link={inviteLink(view)}
           message={inviteMessage(inviteLink(view), { managerName: view.managerName, tableName: view.name })}
           onClose={() => setPanel(null)}
+        />
+      )}
+      {handsOpen && view.ended && (
+        <HandsSheet
+          tableKey={view.id}
+          online
+          userId={userId}
+          people={view.people.map((p) => ({ userId: p.userId, name: p.name }))}
+          players={[...view.players]
+            .sort((a, b) => (a.seat ?? 99) - (b.seat ?? 99))
+            .map((p) => ({ id: p.id, name: p.name, color: p.color }))}
+          meId={view.players.find((p) => p.userId && p.userId === userId)?.id ?? null}
+          onClose={() => setHandsOpen(false)}
+          showToast={showToast}
         />
       )}
       {panel === 'manage' && (
