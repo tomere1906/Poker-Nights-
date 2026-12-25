@@ -123,3 +123,57 @@ describe('hand recording', () => {
     expect(handState(setup, []).myLeft).toBeNull();
   });
 });
+
+describe('split pots and running it more than once', () => {
+  const two = [{ t: 'mine', cards: ['As', 'Kd'] }, act('d', 'fold'), act('a', 'fold'), { t: 'act', player: 'b', kind: 'allin', to: 300 }, act('c', 'call')];
+  const strip = (lines) => lines.join('\n').replace(/[\u2066-\u2069]/g, '');
+
+  it('a split pot names everyone and each share', () => {
+    const ev = [...two, { t: 'board', cards: ['2c', '3c', '4c'] }, { t: 'board', cards: ['5d'] }, { t: 'board', cards: ['9h'] }, { t: 'won', winners: ['c', 'b'] }];
+    expect(strip(handStory(setup, ev))).toContain('רון ואני חילקנו קופה של 600 · 300 לכל אחד');
+    const ev2 = [...ev.slice(0, -1), { t: 'won', winners: ['c', 'd'] }];
+    expect(strip(handStory(setup, ev2))).toContain('רון ומאיה חילקו קופה של 600');
+  });
+
+  it('when everyone is all-in, asks how many times to run it', () => {
+    expect(nextStep(setup, two)).toBe('runs');
+    // Once: the usual board.
+    expect(nextStep(setup, [...two, { t: 'runs', count: 1 }])).toBe('board');
+  });
+
+  it('runs it three times from before the flop: three full boards, a winner each', () => {
+    const ev = [...two, { t: 'runs', count: 3 }];
+    let s = handState(setup, ev);
+    expect(nextStep(setup, ev)).toBe('runboard');
+    expect(s.pendingRunBoard).toBe(0);
+    ev.push({ t: 'board', run: 0, cards: ['2c', '3c', '4c', '5c', '6c'] });
+    ev.push({ t: 'board', run: 1, cards: ['2d', '3d', '4d', '5d', '6d'] });
+    ev.push({ t: 'board', run: 2, cards: ['2h', '3h', '4h', '5h', '6h'] });
+    s = handState(setup, ev);
+    expect(nextStep(setup, ev)).toBe('won');
+    expect(s.pendingRunWin).toBe(0);
+    ev.push({ t: 'won', run: 0, winners: ['b'] }, { t: 'won', run: 1, winners: ['c'] }, { t: 'won', run: 2, winners: ['b'] });
+    expect(nextStep(setup, ev)).toBe('done');
+    const story = strip(handStory(setup, ev));
+    expect(story).toContain('רצנו 3 פעמים (200 כל ריצה)');
+    expect(story).toContain('ריצה 2 (2♦ 3♦ 4♦ 5♦ 6♦): רון לקח קופה של 200');
+  });
+
+  it('runs it twice from the flop: the flop stays, only the turn and river run', () => {
+    const ev = [{ t: 'mine', cards: ['As', 'Kd'] }, act('d', 'fold'), act('a', 'fold'), act('b', 'call'), act('c', 'check'), { t: 'board', cards: ['2c', '3c', '4c'] }];
+    ev.push({ t: 'act', player: 'b', kind: 'allin', to: 500 }, act('c', 'call'), { t: 'runs', count: 2 });
+    const s = handState(setup, ev);
+    expect(s.board).toEqual(['2c', '3c', '4c']);
+    expect(s.pendingRunBoard).toBe(0);
+    expect(5 - s.board.length).toBe(2);
+  });
+});
+
+describe('known cards', () => {
+  it('a folded player\'s known cards read as held, a shown hand as shown', () => {
+    const ev = [{ t: 'mine', cards: ['As', 'Kd'] }, { t: 'shown', player: 'd', cards: ['7c', '7h'] }, act('d', 'fold')];
+    const story = handStory(setup, ev).join('\n').replace(/[\u2066-\u2069]/g, '');
+    expect(story).toContain('מאיה החזיק 7♣ 7♥');
+    expect(nextStep(setup, ev)).toBe('act');
+  });
+});

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Avatar from './Avatar.jsx';
 import { PlayingCard } from './CardPicker.jsx';
-import { STREET_NAMES, handState } from '../lib/hand.js';
+import { STREET_NAMES, handState, winText } from '../lib/hand.js';
 
 const ACTION_WORDS = { fold: 'פולד', check: 'צ׳ק', call: 'קול', bet: 'הימור', raise: 'רייז', allin: 'אול־אין' };
 
@@ -38,7 +38,8 @@ export default function HandReplay({ hand, onClose }) {
     return mine > 0 ? [...inHand.slice(mine), ...inHand.slice(0, mine)] : inHand;
   }, [setup]);
   const name = (id) => (id === setup.me ? 'אני' : setup.players.find((p) => p.id === id)?.name ?? 'שחקן');
-  const winners = new Set(state.winners ?? []);
+  const winners = new Set([...(state.winners ?? []), ...state.runWinners.flat().filter(Boolean)]);
+  const share = Math.floor(state.pot / state.runs);
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-[#0b1120]">
@@ -62,11 +63,25 @@ export default function HandReplay({ hand, onClose }) {
           <div className="absolute inset-[12%] rounded-[50%] border-[10px] border-amber-900 bg-emerald-700 shadow-2xl" />
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">
             <span className="text-xs font-bold text-emerald-100/80">{STREET_NAMES[state.street]}</span>
-            <div className="flex gap-1" dir="ltr">
-              {Array.from({ length: 5 }, (_, i) => (
-                <PlayingCard key={i} card={state.board[i] ?? null} size="sm" />
-              ))}
-            </div>
+            {state.runs > 1 && state.runBoards.some(Boolean) ? (
+              state.runBoards.map((cards, k) =>
+                cards ? (
+                  <div key={k} className="flex items-center gap-1" dir="ltr">
+                    {[...state.board, ...cards].map((c, i) => (
+                      <PlayingCard key={i} card={c} size="sm" />
+                    ))}
+                    <span className="ms-0.5 text-[10px] font-bold text-emerald-100/80">{k + 1}</span>
+                  </div>
+                ) : null,
+              )
+            ) : (
+              <div className="flex gap-1" dir="ltr">
+                {Array.from({ length: 5 }, (_, i) => (
+                  <PlayingCard key={i} card={state.board[i] ?? null} size="sm" />
+                ))}
+              </div>
+            )}
+            {state.runs > 1 && <span className="text-xs font-bold text-emerald-100/80">רצים {state.runs} פעמים</span>}
             <span className="rounded-full bg-black/30 px-3 py-1 text-sm font-extrabold text-amber-200">קופה {state.pot}</span>
           </div>
 
@@ -110,11 +125,15 @@ export default function HandReplay({ hand, onClose }) {
           })}
         </div>
 
-        {state.winners && (
-          <p className="mt-2 text-center text-lg font-extrabold text-amber-200">
-            🏆 {state.winners.map(name).join(' ו־')} {state.winners.length > 1 ? 'לקחו' : state.winners[0] === setup.me ? 'לקחתי' : 'לקח'} {state.pot}
-          </p>
-        )}
+        {state.runs > 1
+          ? state.runWinners.map((w, k) =>
+              w?.length ? (
+                <p key={k} className="mt-1 text-center font-extrabold text-amber-200">
+                  🏆 ריצה {k + 1}: {winText(w, share, name, setup.me)}
+                </p>
+              ) : null,
+            )
+          : state.winners && <p className="mt-2 text-center text-lg font-extrabold text-amber-200">🏆 {winText(state.winners, state.pot, name, setup.me)}</p>}
 
         <div className="mt-auto flex items-center justify-center gap-2 pt-6" dir="ltr">
           <button type="button" onClick={() => { setPlaying(false); setStep(0); }} className="h-12 w-12 rounded-2xl bg-slate-800 text-lg" aria-label="להתחלה">

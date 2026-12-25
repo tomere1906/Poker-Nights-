@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import Avatar from './Avatar.jsx';
 import PlayerName from './PlayerName.jsx';
 import CardPicker, { PlayingCard } from './CardPicker.jsx';
-import { STREET_NAMES, actionProblem, handState, handStory, legalActions, nextStep, usedCards } from '../lib/hand.js';
+import { STREET_NAMES, actionProblem, cardLabel, handState, handStory, legalActions, nextStep, usedCards } from '../lib/hand.js';
 import { lastBlinds, rememberBlinds, rememberMeName } from '../lib/handStore.js';
 
 const ACTION_LABELS = { fold: 'פולד', check: 'צ׳ק', call: 'קול', bet: 'הימור', raise: 'רייז', allin: 'אול־אין' };
@@ -33,7 +33,8 @@ function Chip({ active, onClick, children }) {
 // Step 1: blinds, who was in the hand, the dealer, and which one is me.
 function HandSetup({ players, meId, onStart, onClose }) {
   const [blinds, setBlinds] = useState(lastBlinds);
-  const [inHand, setInHand] = useState(() => players.map((p) => p.id));
+  // Nobody is marked at first (only me, when known): mark who was in.
+  const [inHand, setInHand] = useState(() => (meId && players.some((p) => p.id === meId) ? [meId] : []));
   const [dealer, setDealer] = useState(null);
   const [me, setMe] = useState(meId);
   const [stack, setStack] = useState('');
@@ -218,6 +219,7 @@ export default function HandRecorder({ players, meId, hand: existing = null, onS
   const [pad, setPad] = useState(null); // 'bet' | 'raise' | 'allin'
   const [winners, setWinners] = useState([]);
   const [showFor, setShowFor] = useState(null);
+  const [knownOpen, setKnownOpen] = useState(false);
   const [id] = useState(() => existing?.id ?? `h-${Date.now()}`);
   const [at] = useState(() => existing?.at ?? Date.now());
 
@@ -264,11 +266,31 @@ export default function HandRecorder({ players, meId, hand: existing = null, onS
                   </span>
                 )}
               </div>
-              <div className="flex justify-center gap-1.5" dir="ltr">
+              <div className={`flex justify-center gap-1.5 ${state.runs > 1 && state.runBoards.some(Boolean) ? 'hidden' : ''}`} dir="ltr">
                 {Array.from({ length: 5 }, (_, i) => (
                   <PlayingCard key={i} card={state.board[i] ?? null} />
                 ))}
               </div>
+              {state.runs > 1 &&
+                state.runBoards.map((cards, k) =>
+                  cards ? (
+                    <div key={k} className="mt-2 flex items-center justify-center gap-1" dir="ltr">
+                      {[...state.board, ...cards].map((c, i) => (
+                        <PlayingCard key={i} card={c} size="sm" />
+                      ))}
+                      <span className="ms-1 text-xs font-bold text-emerald-200">{k + 1} ריצה</span>
+                    </div>
+                  ) : null,
+                )}
+              {Object.keys(state.shown).length > 0 && (
+                <div className="mt-2 flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs text-slate-300">
+                  {Object.entries(state.shown).map(([pid, cards]) => (
+                    <span key={pid} className={state.folded.has(pid) ? 'opacity-60' : ''}>
+                      {nameOf(pid)}: <bdi dir="ltr">{cards.map(cardLabel).join(' ')}</bdi>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             {step === 'mine' && (
@@ -313,6 +335,38 @@ export default function HandRecorder({ players, meId, hand: existing = null, onS
               </section>
             )}
 
+            {step === 'runs' && (
+              <section className="space-y-3">
+                <p className="text-center font-bold">כולם באול־אין. רצים כמה פעמים?</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {[1, 2, 3].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => add({ t: 'runs', count: n })}
+                      className="rounded-2xl bg-slate-800 py-4 text-base font-extrabold text-slate-100 transition active:scale-95"
+                    >
+                      {n === 1 ? 'פעם אחת' : n === 2 ? 'פעמיים' : '3 פעמים'}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {step === 'runboard' && (
+              <section>
+                <p className="mb-2 text-center font-bold">
+                  ריצה {state.pendingRunBoard + 1}: {5 - state.board.length === 5 ? 'כל הבורד' : 5 - state.board.length === 1 ? 'הריבר' : `${5 - state.board.length} קלפים`}
+                </p>
+                <CardPicker
+                  key={`run-${state.pendingRunBoard}`}
+                  count={5 - state.board.length}
+                  used={used}
+                  onDone={(cards) => add({ t: 'board', run: state.pendingRunBoard, cards })}
+                />
+              </section>
+            )}
+
             {step === 'board' && (
               <section>
                 <p className="mb-2 text-center font-bold">
@@ -324,7 +378,10 @@ export default function HandRecorder({ players, meId, hand: existing = null, onS
 
             {step === 'won' && (
               <section className="space-y-3">
-                <p className="font-bold">מי לקח את הקופה?</p>
+                <p className="font-bold">
+                  {state.runs > 1 ? `מי לקח את ריצה ${state.pendingRunWin + 1}? (${Math.floor(state.pot / state.runs)})` : 'מי לקח את הקופה?'}
+                </p>
+                {state.runs <= 1 && <p className="-mt-2 text-xs text-slate-500">כמה שחקנים = חילקו את הקופה</p>}
                 <div className="flex flex-wrap gap-2">
                   {state.live.map((pid) => (
                     <Chip
@@ -336,44 +393,71 @@ export default function HandRecorder({ players, meId, hand: existing = null, onS
                     </Chip>
                   ))}
                 </div>
-                {state.live.length > 1 && (
-                  <>
-                    <p className="text-sm text-slate-400">מה הראו? (לא חובה)</p>
-                    <div className="flex flex-wrap gap-2">
-                      {state.live
-                        .filter((pid) => pid !== setup.me && !state.shown[pid])
-                        .map((pid) => (
-                          <button key={pid} type="button" onClick={() => setShowFor(pid)} className="rounded-xl bg-slate-800 px-3 py-2 text-sm font-bold">
-                            🂠 הקלפים של {nameOf(pid)}
-                          </button>
-                        ))}
-                    </div>
-                    {showFor && (
-                      <CardPicker
-                        count={2}
-                        used={used}
-                        onDone={(cards) => {
-                          add({ t: 'shown', player: showFor, cards });
-                          setShowFor(null);
-                        }}
-                      />
-                    )}
-                  </>
-                )}
-                <button
-                  type="button"
-                  disabled={winners.length === 0}
-                  onClick={() => {
-                    const list = [...events, { t: 'won', winners }];
-                    setEvents(list);
-                    save(list);
-                  }}
-                  className="w-full rounded-2xl bg-emerald-400 py-4 text-lg font-extrabold text-slate-900 disabled:opacity-40"
-                >
-                  שמור את היד ✓
-                </button>
+                {(() => {
+                  const run = state.runs > 1 ? state.pendingRunWin : null;
+                  const lastRun = run === null || run === state.runs - 1;
+                  return (
+                    <button
+                      type="button"
+                      disabled={winners.length === 0}
+                      onClick={() => {
+                        const list = [...events, run === null ? { t: 'won', winners } : { t: 'won', run, winners }];
+                        setEvents(list);
+                        setWinners([]);
+                        if (lastRun) save(list);
+                      }}
+                      className="w-full rounded-2xl bg-emerald-400 py-4 text-lg font-extrabold text-slate-900 disabled:opacity-40"
+                    >
+                      {lastRun ? 'שמור את היד ✓' : 'לריצה הבאה ▶'}
+                    </button>
+                  );
+                })()}
               </section>
             )}
+
+            {step !== 'done' && (() => {
+              // Anyone's cards, when known: shown at the end, or told about (also after a fold).
+              const unknown = setup.inHand.filter((pid) => pid !== setup.me && !state.shown[pid]);
+              if (unknown.length === 0) return null;
+              const open = knownOpen || step === 'won' || showFor;
+              return (
+                <section className="space-y-2 rounded-3xl bg-slate-800/40 p-3">
+                  {open ? (
+                    <>
+                      <p className="text-sm font-bold text-slate-300">קלפים של שחקנים (אם ידוע, לא חובה)</p>
+                      <div className="flex flex-wrap gap-2">
+                        {unknown.map((pid) => (
+                          <button
+                            key={pid}
+                            type="button"
+                            aria-pressed={showFor === pid}
+                            onClick={() => setShowFor(showFor === pid ? null : pid)}
+                            className={`rounded-xl px-3 py-2 text-sm font-bold ${showFor === pid ? 'bg-amber-300 text-slate-900' : 'bg-slate-800'}`}
+                          >
+                            🂠 {nameOf(pid)}
+                          </button>
+                        ))}
+                      </div>
+                      {showFor && (
+                        <CardPicker
+                          key={showFor}
+                          count={2}
+                          used={used}
+                          onDone={(cards) => {
+                            add({ t: 'shown', player: showFor, cards });
+                            setShowFor(null);
+                          }}
+                        />
+                      )}
+                    </>
+                  ) : (
+                    <button type="button" onClick={() => setKnownOpen(true)} className="w-full text-sm font-bold text-slate-300">
+                      🂠 יודע קלפים של מישהו? הוסף
+                    </button>
+                  )}
+                </section>
+              );
+            })()}
 
             <div className="flex gap-2">
               <button
@@ -388,7 +472,7 @@ export default function HandRecorder({ players, meId, hand: existing = null, onS
               >
                 ↩ חזור צעד
               </button>
-              {step !== 'won' && step !== 'done' && (
+              {step !== 'won' && step !== 'done' && step !== 'runs' && (
                 <button
                   type="button"
                   disabled={events.length === 0}

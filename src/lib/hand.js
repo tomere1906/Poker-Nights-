@@ -17,8 +17,11 @@
 //              covers: on an opponent's all-in: true = their stack covers
 //                  mine ("מכסה אותי"), false = it doesn't, null = unknown
 //           { t: 'board', cards: [...] }                 flop (3), turn (1), river (1)
-//           { t: 'shown', player, cards: [..2] }         a player's cards at showdown
-//           { t: 'won', winners: [ids] }                 who took the pot
+//           { t: 'shown', player, cards: [..2] }         a player's cards (shown, or known; any time)
+//           { t: 'won', winners: [ids] }                 who took the pot (2+ = split)
+//           { t: 'runs', count }                         everyone's all-in: run it 1-3 times
+//           { t: 'board', run: k, cards }                run k's own cards (what was still missing)
+//           { t: 'won', run: k, winners }                who took run k (each run is pot / runs)
 // No side pots: an all-in is recorded as is, the winners are picked by hand.
 
 export const RANKS = ['A', 'K', 'Q', 'J', 'T', '9', '8', '7', '6', '5', '4', '3', '2'];
@@ -67,6 +70,9 @@ export function handState(setup, events) {
   const shown = {};
   let mine = null;
   let winners = null;
+  let runs = null;
+  const runBoards = [];
+  const runWinners = [];
   let street = 'preflop';
   let committed = {};
   let currentBet = 0;
@@ -98,7 +104,10 @@ export function handState(setup, events) {
   for (const e of events) {
     if (e.t === 'mine') mine = e.cards;
     else if (e.t === 'shown') shown[e.player] = e.cards;
+    else if (e.t === 'runs') runs = e.count;
+    else if (e.t === 'won' && e.run != null) runWinners[e.run] = e.winners;
     else if (e.t === 'won') winners = e.winners;
+    else if (e.t === 'board' && e.run != null) runBoards[e.run] = e.cards;
     else if (e.t === 'board') {
       board.push(...e.cards);
       startStreet(board.length >= 5 ? 'river' : board.length === 4 ? 'turn' : 'flop');
@@ -143,6 +152,12 @@ export function handState(setup, events) {
   }
   const bettingDone = toAct === null;
   const nextBoard = !handOver && bettingDone && board.length < 5 ? (board.length === 0 ? 3 : 1) : 0;
+  // Everyone left is all-in (at most one can still act and nobody has to):
+  // the rest of the board can be run more than once.
+  const runout = !handOver && bettingDone && board.length < 5 && allIn.size > 0 && canAct().length <= 1;
+  const multi = runs > 1;
+  const pendingRunBoard = multi ? Array.from({ length: runs }, (_, k) => k).find((k) => !runBoards[k]) ?? null : null;
+  const pendingRunWin = multi && pendingRunBoard === null ? Array.from({ length: runs }, (_, k) => k).find((k) => !runWinners[k]) ?? null : null;
 
   return {
     street,
@@ -164,7 +179,13 @@ export function handState(setup, events) {
     handOver,
     nextBoard, // how many board cards to pick next (0 = none)
     showdown: !handOver && bettingDone && board.length === 5,
-    done: winners !== null,
+    done: multi ? pendingRunBoard === null && pendingRunWin === null : winners !== null,
+    runout,
+    runs: runs ?? 1,
+    runBoards,
+    runWinners,
+    pendingRunBoard, // the run whose cards are picked next (null = none)
+    pendingRunWin, // the run whose winner is picked next (null = none)
     lines,
     positions: pos,
   };
@@ -189,6 +210,8 @@ export function nextStep(setup, events) {
   if (s.done) return 'done';
   if (setup.me && !s.mine && !events.some((e) => e.t === 'mine')) return 'mine';
   if (s.toAct) return 'act';
+  if (s.runout && !events.some((e) => e.t === 'runs')) return 'runs';
+  if (s.runs > 1) return s.pendingRunBoard !== null ? 'runboard' : 'won';
   if (s.nextBoard) return 'board';
   return 'won';
 }
@@ -235,11 +258,25 @@ export function handStory(setup, events) {
     const acts = s.lines[st].map(say).join(', ');
     out.push(`${STREET_NAMES[st]}${cards ? ` (${cards})` : ''}: ${acts || 'בלי פעולות'}`);
   }
-  for (const [id, cards] of Object.entries(s.shown)) out.push(`${name(id)} הראה ${cardsText(cards)}`);
-  if (s.winners?.length) {
-    const solo = s.winners.length === 1;
-    const verb = solo && s.winners[0] === setup.me ? 'לקחתי' : solo ? 'לקח' : 'לקחו';
-    out.push(`🏆 ${solo && s.winners[0] === setup.me ? '' : s.winners.map(name).join(' ו־') + ' '}${verb} קופה של ${s.pot}`);
+  for (const [id, cards] of Object.entries(s.shown)) out.push(`${name(id)} ${s.folded.has(id) ? 'החזיק' : 'הראה'} ${cardsText(cards)}`);
+  if (s.runs > 1) {
+    const share = Math.floor(s.pot / s.runs);
+    out.push(`רצנו ${s.runs} פעמים (${share} כל ריצה)`);
+    s.runBoards.forEach((cards, k) => {
+      const who = s.runWinners[k];
+      out.push(`ריצה ${k + 1}${cards ? ` (${cardsText(cards)})` : ''}${who?.length ? `: ${winText(who, share, name, setup.me)}` : ''}`);
+    });
+  } else if (s.winners?.length) {
+    out.push(`🏆 ${winText(s.winners, s.pot, name, setup.me)}`);
   }
   return out;
+}
+
+// "לקחתי קופה של 600" / "עידו לקח…" / "עידו ואני חילקנו קופה של 600 · 300 לכל אחד".
+export function winText(winners, pot, name, me) {
+  if (winners.length === 1) return winners[0] === me ? `לקחתי קופה של ${pot}` : `${name(winners[0])} לקח קופה של ${pot}`;
+  const withMe = winners.includes(me);
+  const names = [...winners.filter((id) => id !== me).map(name), ...(withMe ? ['אני'] : [])];
+  const list = names.slice(0, -1).join(', ') + ' ו' + names[names.length - 1];
+  return `${list} ${withMe ? 'חילקנו' : 'חילקו'} קופה של ${pot} · ${Math.floor(pot / winners.length)} לכל אחד`;
 }
